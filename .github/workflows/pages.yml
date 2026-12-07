@@ -1,9 +1,11 @@
-# Publishes the web version to GitHub Pages. Manual only: the Deezer API doesn't allow
-# requests from other websites (no CORS headers), so album search doesn't work on the web yet.
+# Publishes the web version to the gh-pages branch, served at
+# https://<owner>.github.io/<repo>/ once Settings → Pages uses that branch.
 
 name: GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

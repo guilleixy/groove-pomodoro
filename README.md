@@ -52,7 +52,9 @@ The app embeds [Panchang](https://www.fontshare.com/fonts/panchang) and [Outfit]
 
 ### Web version
 
-The app also compiles to WebAssembly with [Trunk](https://trunkrs.dev/) (`trunk serve`), but **album search doesn't work in the browser yet**: the Deezer API doesn't send CORS headers, so browsers block the requests. The timer itself works.
+Try it in the browser at **<https://guilleixy.github.io/groove-pomodoro/>**, or run it locally with [Trunk](https://trunkrs.dev/): `trunk serve`.
+
+The Deezer API doesn't allow regular requests from other websites (no CORS headers), so the web version asks for its data with JSONP instead. The taskbar timer is desktop-only.
 
 ## Usage
 

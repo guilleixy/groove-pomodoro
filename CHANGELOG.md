@@ -10,6 +10,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Microsoft Store package (MSIX), built by the release workflow.
 - Privacy policy.
+- Album search in the web version (through JSONP, as Deezer blocks regular browser requests).
+
+### Fixed
+
+- A search failed with "couldn't connect" when one of the albums had no cover.
 
 ## [0.1.0] - 2026-12-08
 

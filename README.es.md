@@ -52,7 +52,9 @@ La app incluye [Panchang](https://www.fontshare.com/fonts/panchang) y [Outfit](h
 
 ### Versión web
 
-La app también compila a WebAssembly con [Trunk](https://trunkrs.dev/) (`trunk serve`), pero **la búsqueda de álbumes aún no funciona en el navegador**: la API de Deezer no envía cabeceras CORS y los navegadores bloquean las peticiones. El temporizador sí funciona.
+Pruébala en el navegador en **<https://guilleixy.github.io/groove-pomodoro/>**, o en local con [Trunk](https://trunkrs.dev/): `trunk serve`.
+
+La API de Deezer no admite peticiones normales desde otras webs (no envía cabeceras CORS), así que la versión web pide los datos con JSONP. El contador en la barra de tareas solo está en escritorio.
 
 ## Uso
 
