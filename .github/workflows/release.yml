@@ -6,7 +6,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch: # builds the archives without publishing a release
+  workflow_dispatch: # builds the archives (as workflow artifacts) without publishing a release
 
 permissions:
   contents: write
@@ -24,10 +24,6 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
     steps:
@@ -71,9 +67,48 @@ jobs:
           name: ${{ matrix.target }}
           path: groove-pomodoro-*.*
 
+  macos:
+    # One universal "Groove Pomodoro.app" that runs on both Apple Silicon and Intel Macs.
+    name: Build (macOS universal app)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download fonts
+        run: bash scripts/fetch_fonts.sh
+      - run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build both architectures
+        run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+      - name: Make a universal binary
+        run: |
+          mkdir -p dist
+          lipo -create -output dist/groove-pomodoro \
+            target/aarch64-apple-darwin/release/groove_pomodoro \
+            target/x86_64-apple-darwin/release/groove_pomodoro
+          lipo -info dist/groove-pomodoro
+      - name: Bundle the .app
+        run: bash scripts/bundle_macos.sh dist/groove-pomodoro dist
+
+      - name: Package
+        run: |
+          name="groove-pomodoro-${GITHUB_REF_NAME}-macos-universal"
+          mkdir "$name"
+          cp -R "dist/Groove Pomodoro.app" README.md LICENSE-MIT LICENSE-APACHE "$name/"
+          # ditto keeps the bundle's metadata and signature intact.
+          ditto -c -k --keepParent "$name" "$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: groove-pomodoro-*.zip
+
   release:
     name: Publish release
-    needs: build
+    needs: [build, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
