@@ -2,13 +2,17 @@
 name = "groove_pomodoro"
 version = "0.1.0"
 authors = ["Guillermo Bernal <guillermobernallou@gmail.com>"]
+description = "A pomodoro timer that measures focus in albums: pick a record and work while it plays."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/guilleixy/groove-pomodoro"
+readme = "README.md"
+keywords = ["pomodoro", "timer", "music", "productivity", "egui"]
+categories = ["gui"]
 edition = "2024"
-include = ["LICENSE-APACHE", "LICENSE-MIT", "**/*.rs", "Cargo.toml"]
 rust-version = "1.85"
-
-[package.metadata.docs.rs]
-all-features = true
-targets = ["x86_64-unknown-linux-gnu", "wasm32-unknown-unknown"]
+# An app, not a library: it embeds fonts that can't be redistributed, so it isn't published
+# to crates.io. Releases are built by GitHub Actions instead.
+publish = false
 
 [dependencies]
 egui = "0.32"
@@ -22,12 +26,24 @@ eframe = { version = "0.32", default-features = false, features = [
 ] }
 log = "0.4.27"
 
+# HTTP requests (native + web) and loading album covers from URLs:
+ehttp = "0.5"
+egui_extras = { version = "0.32", features = ["http", "image"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_json = "1"
+# Detects the system language for the default UI language:
+sys-locale = "0.3"
+
 # You only need serde if you want app persistence:
 serde = { version = "1.0.219", features = ["derive"] }
 
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11.8"
+
+# Countdown in the macOS menu bar / Windows notification area (needs GTK on Linux, so not there):
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.21", default-features = false }
 
 # web:
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -40,19 +56,6 @@ opt-level = 2 # fast and small wasm
 # Optimize all dependencies even in debug builds:
 [profile.dev.package."*"]
 opt-level = 2
-
-
-[patch.crates-io]
-
-# If you want to use the bleeding edge version of egui and eframe:
-# egui = { git = "https://github.com/emilk/egui", branch = "main" }
-# eframe = { git = "https://github.com/emilk/egui", branch = "main" }
-
-# If you fork https://github.com/emilk/egui you can test with:
-# egui = { path = "../egui/crates/egui" }
-# eframe = { path = "../egui/crates/eframe" }
-
-
 
 # ----------------------------------------------------------------------------------------
 # Lints:
