@@ -1,8 +1,11 @@
-//! Draws the Groove Pomodoro icon (a vinyl record that is also a tomato) and writes every
-//! size the desktop app and the web build use.
+//! Draws the Groove Pomodoro icon and writes every size the desktop app and the web build use.
+//!
+//! The design: a timer arc that is also a record (with its label in the middle), and a leaf
+//! in the gap at the top for the tomato. Two colors, flat, on a squircle.
 //!
 //! Run with `cargo run --example make_icon`.
 
+use std::f32::consts::TAU;
 use std::io::Cursor;
 
 use image::{ImageFormat, Rgba, RgbaImage};
@@ -15,52 +18,91 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
 
 // Same palette as `src/theme.rs`.
 const DEEP_ORANGE: Color = rgb(0xEE, 0x62, 0x00);
-const ORANGE: Color = rgb(0xFF, 0x9A, 0x00);
 const CREAM: Color = rgb(0xF7, 0xD7, 0x94);
-const INK: Color = rgb(0x3B, 0x1A, 0x05);
-const GROOVE: Color = rgb(0x5C, 0x2D, 0x0E);
+
+const CENTER: [f32; 2] = [0.5, 0.53];
+const ARC_RADIUS: f32 = 0.255;
+const ARC_WIDTH: f32 = 0.085;
+/// The arc starts at 3 o'clock and goes clockwise almost all the way round, leaving the
+/// opening of a "G" at the top right. Angles are clockwise from 12 o'clock.
+const ARC_START: f32 = TAU / 4.0;
+const ARC_SWEEP: f32 = TAU - 1.1;
 
 /// Signed distance to a circle.
 fn circle(p: [f32; 2], c: [f32; 2], r: f32) -> f32 {
     (p[0] - c[0]).hypot(p[1] - c[1]) - r
 }
 
-/// Signed distance to a thin ring.
-fn ring(p: [f32; 2], c: [f32; 2], r: f32, width: f32) -> f32 {
-    circle(p, c, r).abs() - width / 2.0
+/// Approximate signed distance to a squircle (superellipse) of half size `h`.
+fn squircle(p: [f32; 2], c: [f32; 2], h: f32) -> f32 {
+    const N: f32 = 5.0;
+    let x = ((p[0] - c[0]) / h).abs();
+    let y = ((p[1] - c[1]) / h).abs();
+    (x.powf(N) + y.powf(N)).powf(1.0 / N).mul_add(h, -h)
 }
 
-/// Signed distance to a rounded box centered at `c` with half size `h` and corner radius `r`.
-fn rounded_box(p: [f32; 2], c: [f32; 2], h: [f32; 2], r: f32) -> f32 {
-    let qx = (p[0] - c[0]).abs() - h[0] + r;
-    let qy = (p[1] - c[1]).abs() - h[1] + r;
-    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
-}
-
-/// Approximate signed distance to a rotated ellipse (good enough for a leaf).
-fn ellipse(p: [f32; 2], c: [f32; 2], axes: [f32; 2], angle: f32) -> f32 {
-    let (sin, cos) = angle.sin_cos();
+/// Signed distance to a thick arc with round caps, going clockwise around `c` from `start`
+/// for `sweep` radians (angles measured clockwise from 12 o'clock).
+fn arc(p: [f32; 2], c: [f32; 2], r: f32, width: f32, start: f32, sweep: f32) -> f32 {
     let (dx, dy) = (p[0] - c[0], p[1] - c[1]);
-    let (x, y) = (dx * cos + dy * sin, -dx * sin + dy * cos);
-    ((x / axes[0]).hypot(y / axes[1]) - 1.0) * axes[0].min(axes[1])
+    let angle = (dx.atan2(-dy) - start).rem_euclid(TAU);
+    if angle <= sweep {
+        return (dx.hypot(dy) - r).abs() - width / 2.0;
+    }
+    let cap = |a: f32| circle(p, [c[0] + r * a.sin(), c[1] - r * a.cos()], width / 2.0);
+    cap(start).min(cap(start + sweep))
+}
+
+/// Signed distance to a line segment from `a` to `b` with round ends, `width` thick.
+fn segment(p: [f32; 2], a: [f32; 2], b: [f32; 2], width: f32) -> f32 {
+    let (pa, ba) = ([p[0] - a[0], p[1] - a[1]], [b[0] - a[0], b[1] - a[1]]);
+    let t = ((pa[0] * ba[0] + pa[1] * ba[1]) / (ba[0] * ba[0] + ba[1] * ba[1])).clamp(0.0, 1.0);
+    (pa[0] - ba[0] * t).hypot(pa[1] - ba[1] * t) - width / 2.0
+}
+
+/// Signed distance to a pointed leaf (two intersecting circles) from `base` towards `angle`
+/// (clockwise from 12 o'clock), `len` long and `width` wide.
+fn leaf(p: [f32; 2], base: [f32; 2], angle: f32, len: f32, width: f32) -> f32 {
+    let dir = [angle.sin(), -angle.cos()];
+    let normal = [-dir[1], dir[0]];
+    let mid = [base[0] + dir[0] * len / 2.0, base[1] + dir[1] * len / 2.0];
+    // Circles through both tips whose overlap is `width` wide.
+    let offset = (len * len - width * width) / (4.0 * width);
+    let radius = offset + width / 2.0;
+    let side = |s: f32| {
+        circle(
+            p,
+            [
+                mid[0] + s * normal[0] * offset,
+                mid[1] + s * normal[1] * offset,
+            ],
+            radius,
+        )
+    };
+    side(1.0).max(side(-1.0))
 }
 
 /// Content of the icon in a unit square: (distance, color) layers, painted in order.
-fn layers(p: [f32; 2]) -> [(f32, Color); 9] {
-    let record = [0.5, 0.55];
+fn layers(p: [f32; 2]) -> [(f32, Color); 6] {
+    let top = [CENTER[0], CENTER[1] - ARC_RADIUS];
+    let right = [CENTER[0] + ARC_RADIUS, CENTER[1]];
     [
-        // Stem and two leaves: the tomato's calyx, sitting on top of the record.
-        (rounded_box(p, [0.5, 0.17], [0.018, 0.06], 0.018), CREAM),
-        (ellipse(p, [0.405, 0.215], [0.1, 0.034], 0.38), CREAM),
-        (ellipse(p, [0.595, 0.215], [0.1, 0.034], -0.38), CREAM),
-        // The record and its grooves.
-        (circle(p, record, 0.33), INK),
-        (ring(p, record, 0.29, 0.008), GROOVE),
-        (ring(p, record, 0.25, 0.008), GROOVE),
-        (ring(p, record, 0.21, 0.008), GROOVE),
-        // Label and spindle hole.
-        (circle(p, record, 0.125), ORANGE),
-        (circle(p, record, 0.02), CREAM),
+        // The timer, which is also the record and a "G".
+        (
+            arc(p, CENTER, ARC_RADIUS, ARC_WIDTH, ARC_START, ARC_SWEEP),
+            CREAM,
+        ),
+        // The G's bar, from 3 o'clock towards the label.
+        (
+            segment(p, right, [CENTER[0] + 0.175, CENTER[1]], ARC_WIDTH),
+            CREAM,
+        ),
+        // Two leaves on top: the tomato.
+        (leaf(p, top, 0.75, 0.2, 0.085), CREAM),
+        (leaf(p, top, -0.75, 0.16, 0.075), CREAM),
+        // Record label and spindle hole.
+        (circle(p, CENTER, 0.09), CREAM),
+        (circle(p, CENTER, 0.024), DEEP_ORANGE),
     ]
 }
 
@@ -83,7 +125,7 @@ fn render(size: u32, full_bleed: bool) -> RgbaImage {
         let (alpha, scale) = if full_bleed {
             (1.0, 0.8)
         } else {
-            let bg = rounded_box(p, [0.5, 0.5], [0.45, 0.45], 0.2);
+            let bg = squircle(p, [0.5, 0.5], 0.45);
             (coverage(bg, px), 1.0)
         };
         // Shrink the art around the center by `scale`.
