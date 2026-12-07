@@ -21,10 +21,16 @@
 
 ## Download
 
-Get the latest build for Windows, macOS or Linux from the [Releases](https://github.com/guilleixy/groove-pomodoro/releases) page, unzip it and run `groove-pomodoro`.
+Get the latest version from the [Releases](https://github.com/guilleixy/groove-pomodoro/releases) page.
 
-- **macOS:** the app isn't signed, so macOS may refuse to open it. Run `xattr -d com.apple.quarantine groove-pomodoro` once, or right-click → Open.
-- **Windows:** SmartScreen may warn about an unknown publisher: *More info → Run anyway*.
+- **macOS** (Apple Silicon and Intel): download `…-macos-universal.zip`, unzip it and drag **Groove Pomodoro.app** to *Applications*.
+  The app isn't signed with an Apple developer account, so the first time macOS blocks it. Allow it once:
+  1. Open the app; macOS says it can't verify the developer. Close the message.
+  2. Go to *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to Groove Pomodoro.
+
+  Or from the Terminal: `xattr -dr com.apple.quarantine "/Applications/Groove Pomodoro.app"`
+- **Windows:** download `…-windows-msvc.zip`, unzip it and run `groove-pomodoro.exe`. SmartScreen may warn about an unknown publisher: *More info → Run anyway*.
+- **Linux:** download `…-linux-gnu.tar.gz`, extract it and run `groove-pomodoro`.
 
 ## Build from source
 
@@ -79,7 +85,8 @@ src/
 ├── tray.rs            Menu bar / notification area timer
 └── widgets/           Custom-painted widgets and the settings form
 examples/make_icon.rs  Draws the app icon (cargo run --example make_icon)
-scripts/               fetch_fonts.sh, check.sh (runs the CI checks locally)
+scripts/               fetch_fonts.sh, check.sh (runs the CI checks locally),
+                       bundle_macos.sh (makes the macOS .app)
 assets/                Icons and web files
 ```
 

@@ -21,6 +21,7 @@ First public version.
 - Custom title bar, rounded frameless window, compact layout for small windows.
 - Timer in the macOS menu bar and the Windows notification area.
 - App icon.
+- Release builds for Windows, Linux and a universal macOS app (Apple Silicon and Intel).
 
 [Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/guilleixy/groove-pomodoro/releases/tag/v0.1.0

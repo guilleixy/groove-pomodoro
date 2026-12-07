@@ -21,10 +21,16 @@
 
 ## Descarga
 
-Descarga la última versión para Windows, macOS o Linux desde [Releases](https://github.com/guilleixy/groove-pomodoro/releases), descomprímela y ejecuta `groove-pomodoro`.
+Descarga la última versión desde [Releases](https://github.com/guilleixy/groove-pomodoro/releases).
 
-- **macOS:** la app no está firmada y macOS puede negarse a abrirla. Ejecuta `xattr -d com.apple.quarantine groove-pomodoro` una vez, o clic derecho → Abrir.
-- **Windows:** SmartScreen puede avisar de un editor desconocido: *Más información → Ejecutar de todas formas*.
+- **macOS** (Apple Silicon e Intel): descarga `…-macos-universal.zip`, descomprímelo y arrastra **Groove Pomodoro.app** a *Aplicaciones*.
+  La app no está firmada con una cuenta de desarrollador de Apple, así que la primera vez macOS la bloquea. Permítela una vez:
+  1. Abre la app; macOS dirá que no puede verificar al desarrollador. Cierra el aviso.
+  2. Ve a *Ajustes del Sistema → Privacidad y seguridad*, baja y pulsa **Abrir igualmente** junto a Groove Pomodoro.
+
+  O desde la Terminal: `xattr -dr com.apple.quarantine "/Applications/Groove Pomodoro.app"`
+- **Windows:** descarga `…-windows-msvc.zip`, descomprímelo y ejecuta `groove-pomodoro.exe`. SmartScreen puede avisar de un editor desconocido: *Más información → Ejecutar de todas formas*.
+- **Linux:** descarga `…-linux-gnu.tar.gz`, descomprímelo y ejecuta `groove-pomodoro`.
 
 ## Compilar desde el código
 
