@@ -1632,11 +1632,13 @@ dependencies = [
  "ehttp",
  "env_logger",
  "image",
+ "js-sys",
  "log",
  "serde",
  "serde_json",
  "sys-locale",
  "tray-icon",
+ "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
 ]

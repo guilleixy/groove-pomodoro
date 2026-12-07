@@ -1,31 +1,52 @@
 //! Album search and track lists, using the public Deezer API (no key needed).
+//!
+//! The desktop app uses plain HTTP requests. Browsers block those (Deezer's API sends no CORS
+//! headers), so the web version asks for JSONP instead: a `<script>` whose response calls one of
+//! our functions with the data.
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use serde::{Deserialize, Deserializer};
+
 const API: &str = "https://api.deezer.com";
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+/// Deezer sometimes sends `null` instead of a value (e.g. albums without a cover):
+/// read it as the default (empty string, 0).
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct Artist {
+    #[serde(default, deserialize_with = "null_as_default")]
     pub name: String,
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct AlbumSummary {
     pub id: u64,
+    #[serde(default, deserialize_with = "null_as_default")]
     pub title: String,
+    #[serde(default, deserialize_with = "null_as_default")]
     pub artist: Artist,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub cover_medium: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub cover_small: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub nb_tracks: u32,
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct Track {
+    #[serde(default, deserialize_with = "null_as_default")]
     pub title: String,
     /// Seconds.
+    #[serde(default, deserialize_with = "null_as_default")]
     pub duration: u32,
 }
 
@@ -116,44 +137,120 @@ struct ApiError {
 
 /// Deezer's list responses: `{"data": [...]}` or `{"error": {...}}`.
 #[derive(serde::Deserialize)]
-struct Page<T> {
-    #[serde(default = "Vec::new")]
-    data: Vec<T>,
+struct Page {
+    #[serde(default)]
+    data: Vec<serde_json::Value>,
     error: Option<ApiError>,
 }
 
-fn fetch_list<T>(ctx: &egui::Context, url: String) -> Pending<Vec<T>>
+/// Reads a list response. An item that doesn't fit `T` is skipped, so one odd album doesn't
+/// break a whole search.
+fn parse_list<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<Vec<T>, String> {
+    let page: Page = serde_json::from_slice(body).map_err(|e| e.to_string())?;
+    if let Some(err) = page.error {
+        return Err(err.message);
+    }
+    Ok(page
+        .data
+        .into_iter()
+        .filter_map(|item| serde_json::from_value(item).ok())
+        .collect())
+}
+
+fn fetch_list<T>(ctx: &egui::Context, url: &str) -> Pending<Vec<T>>
 where
     T: serde::de::DeserializeOwned + Send + 'static,
 {
     let (tx, rx) = channel();
     let ctx = ctx.clone();
-    ehttp::fetch(ehttp::Request::get(url), move |response| {
-        let result = response.and_then(|r| {
-            if !r.ok {
-                return Err(format!("HTTP {} {}", r.status, r.status_text));
-            }
-            let page: Page<T> = serde_json::from_slice(&r.bytes).map_err(|e| e.to_string())?;
-            match page.error {
-                Some(err) => Err(err.message),
-                None => Ok(page.data),
-            }
-        });
-        tx.send(result).ok();
+    get(url, move |body| {
+        tx.send(body.and_then(|b| parse_list(&b))).ok();
         ctx.request_repaint();
     });
     Pending(rx)
 }
 
+/// GETs `url` and calls `on_done` with the response body.
+#[cfg(not(target_arch = "wasm32"))]
+fn get(url: &str, on_done: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static) {
+    ehttp::fetch(ehttp::Request::get(url), move |response| {
+        on_done(response.and_then(|r| {
+            if r.ok {
+                Ok(r.bytes)
+            } else {
+                Err(format!("HTTP {} {}", r.status, r.status_text))
+            }
+        }));
+    });
+}
+
+/// GETs `url` with JSONP and calls `on_done` with the response body.
+#[cfg(target_arch = "wasm32")]
+fn get(url: &str, on_done: impl FnOnce(Result<Vec<u8>, String>) + 'static) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
+
+    static NEXT_ID: AtomicU32 = AtomicU32::new(0);
+    let callback = format!("__groove_jsonp_{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+
+    let Some(window) = web_sys::window() else {
+        return on_done(Err("no window".to_owned()));
+    };
+    let script = window
+        .document()
+        .and_then(|d| d.create_element("script").ok())
+        .and_then(|e| e.dyn_into::<web_sys::HtmlScriptElement>().ok());
+    let Some(script) = script else {
+        return on_done(Err("can't create a script element".to_owned()));
+    };
+
+    // Called once: by the JSONP callback or by the script's error handler, whichever comes first.
+    let finish = {
+        let on_done = Rc::new(RefCell::new(Some(on_done)));
+        let (window, script, callback) = (window.clone(), script.clone(), callback.clone());
+        move |result: Result<Vec<u8>, String>| {
+            script.remove();
+            js_sys::Reflect::delete_property(&window, &JsValue::from_str(&callback)).ok();
+            if let Some(on_done) = on_done.borrow_mut().take() {
+                on_done(result);
+            }
+        }
+    };
+    let finish = Rc::new(finish);
+
+    let on_data = {
+        let finish = Rc::clone(&finish);
+        Closure::once_into_js(move |data: JsValue| {
+            let body = js_sys::JSON::stringify(&data)
+                .ok()
+                .and_then(|s| s.as_string())
+                .map(String::into_bytes)
+                .ok_or_else(|| "unreadable response".to_owned());
+            finish(body);
+        })
+    };
+    let on_error = Closure::once_into_js(move || finish(Err("network error".to_owned())));
+
+    js_sys::Reflect::set(&window, &JsValue::from_str(&callback), &on_data).ok();
+    script.set_onerror(Some(on_error.unchecked_ref()));
+    script.set_src(&format!("{url}&output=jsonp&callback={callback}"));
+    if let Some(body) = window.document().and_then(|d| d.body()) {
+        body.append_child(&script).ok();
+    }
+}
+
 pub fn search_albums(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSummary>> {
     fetch_list(
         ctx,
-        format!("{API}/search/album?q={}&limit=25", url_encode(query)),
+        &format!("{API}/search/album?q={}&limit=25", url_encode(query)),
     )
 }
 
 pub fn album_tracks(ctx: &egui::Context, album_id: u64) -> Pending<Vec<Track>> {
-    fetch_list(ctx, format!("{API}/album/{album_id}/tracks?limit=500"))
+    fetch_list(ctx, &format!("{API}/album/{album_id}/tracks?limit=500"))
 }
 
 fn url_encode(s: &str) -> String {
@@ -252,6 +349,27 @@ mod tests {
         // One long song: no song end nearby, so cut in the middle.
         let one = album_of(&[50]);
         assert_eq!(one.split(25.0 * 60.0)[0].1, 25.0 * 60.0, "mid-song cut");
+    }
+
+    #[test]
+    fn tolerates_nulls_and_odd_items() {
+        let body = br#"{"data": [
+            {"id": 1, "title": "Rubber Soul", "artist": {"name": "The Beatles"},
+             "cover_medium": null, "cover_small": null, "nb_tracks": 14},
+            {"title": "no id: skipped"},
+            {"id": 2, "title": null, "artist": null}
+        ]}"#;
+        let albums: Vec<AlbumSummary> = parse_list(body).expect("parses");
+        assert_eq!(albums.len(), 2, "the item without an id is skipped");
+        assert_eq!(albums[0].cover_medium, "", "null cover is empty");
+        assert_eq!(albums[1].artist.name, "", "null artist is empty");
+
+        let error = parse_list::<Track>(br#"{"error": {"message": "Quota limit exceeded"}}"#);
+        assert_eq!(
+            error.err().as_deref(),
+            Some("Quota limit exceeded"),
+            "API error"
+        );
     }
 
     #[test]
