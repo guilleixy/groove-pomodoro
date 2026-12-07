@@ -55,9 +55,12 @@ fn arc(p: [f32; 2], c: [f32; 2], r: f32, width: f32, start: f32, sweep: f32) -> 
 
 /// Signed distance to a line segment from `a` to `b` with round ends, `width` thick.
 fn segment(p: [f32; 2], a: [f32; 2], b: [f32; 2], width: f32) -> f32 {
-    let (pa, ba) = ([p[0] - a[0], p[1] - a[1]], [b[0] - a[0], b[1] - a[1]]);
-    let t = ((pa[0] * ba[0] + pa[1] * ba[1]) / (ba[0] * ba[0] + ba[1] * ba[1])).clamp(0.0, 1.0);
-    (pa[0] - ba[0] * t).hypot(pa[1] - ba[1] * t) - width / 2.0
+    let to_p = [p[0] - a[0], p[1] - a[1]];
+    let dir = [b[0] - a[0], b[1] - a[1]];
+    // How far along the segment the closest point is, from 0 (at `a`) to 1 (at `b`).
+    let t = ((to_p[0] * dir[0] + to_p[1] * dir[1]) / (dir[0] * dir[0] + dir[1] * dir[1]))
+        .clamp(0.0, 1.0);
+    (to_p[0] - dir[0] * t).hypot(to_p[1] - dir[1] * t) - width / 2.0
 }
 
 /// Signed distance to a pointed leaf (two intersecting circles) from `base` towards `angle`
