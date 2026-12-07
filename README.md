@@ -42,13 +42,8 @@ You need [Rust](https://rustup.rs/) (the version is pinned in `rust-toolchain.to
 ```sh
 git clone https://github.com/guilleixy/groove-pomodoro.git
 cd groove-pomodoro
-bash scripts/fetch_fonts.sh   # downloads the fonts (see "Fonts" below)
 cargo run --release
 ```
-
-### Fonts
-
-The app embeds [Panchang](https://www.fontshare.com/fonts/panchang) and [Outfit](https://www.fontshare.com/fonts/outfit) from Fontshare. Their license allows embedding them in the app but not redistributing the font files, so they aren't in the repository: `scripts/fetch_fonts.sh` downloads them into `assets/fonts/` (CI does the same).
 
 ### Web version
 
@@ -87,10 +82,10 @@ src/
 ├── tray.rs            Menu bar / notification area timer
 └── widgets/           Custom-painted widgets and the settings form
 examples/make_icon.rs  Draws the app icon (cargo run --example make_icon)
-scripts/               fetch_fonts.sh, check.sh (runs the CI checks locally),
+scripts/               check.sh (runs the CI checks locally),
                        bundle_macos.sh (makes the macOS .app), package_msix.ps1 (Microsoft Store)
 packaging/windows/     Microsoft Store manifest and logos (see its README)
-assets/                Icons and web files
+assets/                Icons, fonts and web files
 ```
 
 ## Contributing
@@ -101,7 +96,8 @@ Contributions are welcome: bug reports, ideas, translations and code. See [CONTR
 
 - Album data from the [Deezer API](https://developers.deezer.com/). This project isn't affiliated with Deezer.
 - Built with [egui and eframe](https://github.com/emilk/egui), starting from [eframe_template](https://github.com/emilk/eframe_template).
-- Fonts by the [Indian Type Foundry](https://www.fontshare.com/), color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
+- Fonts: [Krona One](https://fonts.google.com/specimen/Krona+One) by Sorkin Type and [Outfit](https://github.com/Outfitio/Outfit-Fonts) by the Outfit Project Authors, both under the [SIL Open Font License](assets/fonts/).
+- Color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
 
 ## Privacy
 
@@ -114,4 +110,4 @@ Licensed under either of
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
 - MIT license ([LICENSE-MIT](LICENSE-MIT))
 
-at your option. The fonts are not covered by this license (see [Fonts](#fonts)).
+at your option. The fonts in `assets/fonts/` keep their own license, the SIL Open Font License 1.1.

@@ -42,13 +42,8 @@ Necesitas [Rust](https://rustup.rs/) (la versión está fijada en `rust-toolchai
 ```sh
 git clone https://github.com/guilleixy/groove-pomodoro.git
 cd groove-pomodoro
-bash scripts/fetch_fonts.sh   # descarga las fuentes (ver "Fuentes")
 cargo run --release
 ```
-
-### Fuentes
-
-La app incluye [Panchang](https://www.fontshare.com/fonts/panchang) y [Outfit](https://www.fontshare.com/fonts/outfit) de Fontshare. Su licencia permite incrustarlas en la app pero no redistribuir los archivos, así que no están en el repositorio: `scripts/fetch_fonts.sh` las descarga en `assets/fonts/` (el CI hace lo mismo).
 
 ### Versión web
 
@@ -80,7 +75,8 @@ Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee 
 
 - Datos de álbumes de la [API de Deezer](https://developers.deezer.com/). Este proyecto no está afiliado a Deezer.
 - Hecho con [egui y eframe](https://github.com/emilk/egui), a partir de [eframe_template](https://github.com/emilk/eframe_template).
-- Fuentes de [Indian Type Foundry](https://www.fontshare.com/), paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
+- Fuentes: [Krona One](https://fonts.google.com/specimen/Krona+One) de Sorkin Type y [Outfit](https://github.com/Outfitio/Outfit-Fonts) de The Outfit Project Authors, ambas con [SIL Open Font License](assets/fonts/).
+- Paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
 
 ## Privacidad
 
@@ -93,4 +89,4 @@ Con licencia a tu elección entre
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
 - Licencia MIT ([LICENSE-MIT](LICENSE-MIT))
 
-Las fuentes no están cubiertas por esta licencia (ver [Fuentes](#fuentes)).
+Las fuentes de `assets/fonts/` mantienen su propia licencia, la SIL Open Font License 1.1.

@@ -11,8 +11,7 @@ Open an [issue](https://github.com/guilleixy/groove-pomodoro/issues). For bugs, 
 1. Install [Rust](https://rustup.rs/). The toolchain version is pinned in `rust-toolchain.toml` and installs itself.
    - **Windows:** also install the Visual Studio Build Tools (*Desktop development with C++*), and build from PowerShell or cmd rather than Git Bash.
    - **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
-2. Download the fonts (they can't be committed, see the README): `bash scripts/fetch_fonts.sh`
-3. Run the app: `cargo run`
+2. Run the app: `cargo run`
 
 ## Before opening a pull request
 

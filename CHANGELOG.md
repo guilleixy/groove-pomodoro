@@ -6,6 +6,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- Fonts: Krona One replaces Panchang, and Outfit now comes from its open source release. Both are under the SIL Open Font License, so they're included in the repository and no download step is needed to build.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
