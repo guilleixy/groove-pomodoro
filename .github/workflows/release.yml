@@ -67,6 +67,18 @@ jobs:
           name: ${{ matrix.target }}
           path: groove-pomodoro-*.*
 
+      # Microsoft Store package. Not attached to the release (unsigned MSIX packages can't be
+      # installed by double-click): download it from the workflow run and upload it to
+      # Partner Center. See packaging/windows/README.md.
+      - name: Package for the Microsoft Store
+        if: runner.os == 'Windows'
+        run: powershell -File scripts/package_msix.ps1 -Binary target/${{ matrix.target }}/release/groove_pomodoro.exe -OutDir msix-out
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: microsoft-store
+          path: msix-out/*.msix
+
   macos:
     # One universal "Groove Pomodoro.app" that runs on both Apple Silicon and Intel Macs.
     name: Build (macOS universal app)
@@ -115,6 +127,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          # Everything except the Microsoft Store package.
+          pattern: "{x86_64-*,macos-universal}"
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:

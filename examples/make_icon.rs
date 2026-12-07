@@ -190,7 +190,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     render(512, true).save(assets.join("maskable_icon_x512.png"))?;
     render(192, true).save(assets.join("icon_ios_touch_192.png"))?;
     std::fs::write(assets.join("favicon.ico"), ico(&[16, 32, 48, 256])?)?;
-
     println!("Icons written to {}", assets.display());
+
+    // Microsoft Store package (MSIX): the logos the manifest names, at 100 % and 200 % scale,
+    // plus the exact sizes the taskbar and Start use (`altform-unplated`: drawn without a tile
+    // behind them, so the squircle shows as is).
+    let store = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/windows/Assets");
+    std::fs::create_dir_all(&store)?;
+    for (name, size) in [
+        ("Square150x150Logo", 150),
+        ("Square44x44Logo", 44),
+        ("StoreLogo", 50),
+    ] {
+        render(size, false).save(store.join(format!("{name}.scale-100.png")))?;
+        render(size * 2, false).save(store.join(format!("{name}.scale-200.png")))?;
+    }
+    for size in [16, 24, 32, 48, 256] {
+        let icon = render(size, false);
+        icon.save(store.join(format!("Square44x44Logo.targetsize-{size}.png")))?;
+        icon.save(store.join(format!(
+            "Square44x44Logo.targetsize-{size}_altform-unplated.png"
+        )))?;
+    }
+    println!("Store logos written to {}", store.display());
+
     Ok(())
 }
