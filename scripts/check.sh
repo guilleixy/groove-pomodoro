@@ -3,7 +3,6 @@
 set -eux
 cd "$(dirname "$0")/.."
 
-bash scripts/fetch_fonts.sh
 
 cargo fmt --all -- --check
 cargo clippy --quiet --workspace --all-targets --all-features -- -D warnings

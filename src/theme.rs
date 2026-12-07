@@ -1,4 +1,4 @@
-//! Fonts (Panchang + Outfit) and the color themes.
+//! Fonts (Krona One + Outfit, both under the SIL Open Font License) and the color themes.
 
 use std::sync::Arc;
 
@@ -128,12 +128,12 @@ impl Palette {
     }
 }
 
-const PANCHANG: &str = "panchang";
+const KRONA: &str = "krona-one";
 const OUTFIT_MEDIUM: &str = "outfit-medium";
 
-/// Big display font (Panchang Bold).
+/// Big display font (Krona One).
 pub fn display(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(PANCHANG.into()))
+    FontId::new(size, FontFamily::Name(KRONA.into()))
 }
 
 /// Body text (Outfit Regular).
@@ -158,8 +158,8 @@ pub fn install_fonts(ctx: &egui::Context) {
             include_bytes!("../assets/fonts/Outfit-Medium.ttf"),
         ),
         (
-            PANCHANG,
-            include_bytes!("../assets/fonts/Panchang-Bold.ttf"),
+            KRONA,
+            include_bytes!("../assets/fonts/KronaOne-Regular.ttf"),
         ),
     ];
     for (name, bytes) in files {
@@ -188,7 +188,7 @@ pub fn install_fonts(ctx: &egui::Context) {
     );
     fonts
         .families
-        .insert(FontFamily::Name(PANCHANG.into()), with_fallbacks(PANCHANG));
+        .insert(FontFamily::Name(KRONA.into()), with_fallbacks(KRONA));
 
     ctx.set_fonts(fonts);
 }

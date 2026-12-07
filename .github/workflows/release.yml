@@ -28,9 +28,6 @@ jobs:
             target: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v4
-      - name: Download fonts
-        run: bash scripts/fetch_fonts.sh
-        shell: bash
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -85,8 +82,6 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download fonts
-        run: bash scripts/fetch_fonts.sh
       - run: |
           rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin

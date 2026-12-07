@@ -16,8 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download fonts
-        run: bash scripts/fetch_fonts.sh
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install Trunk
