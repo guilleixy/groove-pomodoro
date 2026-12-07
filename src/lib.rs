@@ -1,4 +1,12 @@
 #![warn(clippy::all, rust_2018_idioms)]
 
 mod app;
-pub use app::GroovePomodoro;
+mod i18n;
+mod music;
+mod pomodoro;
+mod prefs;
+mod theme;
+mod tray;
+mod widgets;
+
+pub use app::GrooveApp;

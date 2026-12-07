@@ -2,5 +2,9 @@
 # install:  cargo install typos-cli
 # run:      typos
 
+[files]
+# Spanish text would be flagged as English typos.
+extend-exclude = ["src/i18n.rs", "README.es.md"]
+
 [default.extend-words]
-egui = "egui" # Example for how to ignore a false positive
+egui = "egui"

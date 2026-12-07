@@ -1,0 +1,197 @@
+//! The main screen: clock, controls, the song playing and the background record.
+
+use egui::{Id, Rect, Vec2, vec2};
+
+use super::header::Icon;
+use super::{GrooveApp, Page};
+use crate::pomodoro::Phase;
+use crate::prefs::Layout;
+use crate::theme::{self, Palette};
+use crate::widgets::groove;
+
+/// Revolutions per minute of the background record (a real LP spins at 33⅓).
+const DISC_RPM: f32 = 5.0;
+
+/// How much of the "now playing" block fits on screen.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Detail {
+    /// Only the song title.
+    Title,
+    /// Title and the album bar.
+    TitleBar,
+    /// Title, artist and the album bar.
+    Full,
+}
+
+impl GrooveApp {
+    /// Turn the background record while the focus countdown runs, easing in and out.
+    pub(super) fn spin_disc(&mut self, ctx: &egui::Context) {
+        let spinning = self.page == Page::Timer
+            && self.prefs.layout == Layout::Vinyl
+            && self.pomodoro.is_running()
+            && self.current_track().is_some();
+        let speed = ctx.animate_bool_with_time(Id::new("disc_speed"), spinning, 1.2);
+        if speed > 0.0 {
+            let dt = ctx.input(|i| i.stable_dt).min(0.1);
+            let step = speed * DISC_RPM / 60.0 * std::f32::consts::TAU * dt;
+            self.disc_angle = (self.disc_angle + step) % std::f32::consts::TAU;
+            ctx.request_repaint();
+        }
+    }
+
+    pub(super) fn timer_page(&mut self, ui: &mut egui::Ui) {
+        let p = self.palette();
+        match Self::header(
+            ui,
+            self.prefs.lang.texts().phase(self.pomodoro.phase()),
+            p,
+            &[Icon::Glyph("⚙"), Icon::Glyph("♫")],
+        ) {
+            Some(0) => self.open(Page::Settings),
+            Some(1) => self.open(Page::Album),
+            _ => {}
+        }
+
+        let width = ui.available_width();
+        let track = self.current_track();
+        let window = ui.clip_rect();
+
+        // The record goes first so everything else is drawn on top of it. It sits at the bottom
+        // of the window, cut off so only a bit more than half of it shows.
+        let mut content_bottom = ui.max_rect().bottom();
+        if let (Some(album), Layout::Vinyl) = (&self.album, self.prefs.layout) {
+            let strength = if self.pomodoro.phase() == Phase::Work {
+                0.25
+            } else {
+                0.1
+            };
+            let radius = window.width().min(window.height()) * 0.5;
+            let center = egui::pos2(window.center().x, window.bottom() - radius * 0.15);
+            let disc = groove::vinyl(
+                ui.ctx(),
+                center,
+                radius,
+                self.disc_angle,
+                &album.info.cover_medium,
+                p,
+                strength,
+            );
+            ui.painter().add(disc);
+            // Keep the text off the cover in the middle of the record, if there's room.
+            content_bottom = center.y - radius * groove::VINYL_LABEL - 12.0;
+        }
+
+        // Size everything to fit, then center it vertically in the free space.
+        let spacing = ui.spacing().item_spacing.y;
+        let full_height = ui.max_rect().bottom() - ui.cursor().top();
+        // The shorter the window, the less we show.
+        let (detail, play_size) = match full_height {
+            h if h < 210.0 => (Detail::Title, 44.0),
+            h if h < 300.0 => (Detail::TitleBar, 52.0),
+            h if h < 420.0 => (Detail::Full, 60.0),
+            _ => (Detail::Full, 76.0),
+        };
+        let font = theme::display((width * 0.16).clamp(28.0, 84.0).min(full_height * 0.18));
+        let clock_h = ui.fonts(|f| f.row_height(&font));
+        let now_playing_h = match (self.album.is_some(), detail) {
+            (false, _) | (true, Detail::Title) => 30.0,
+            (true, Detail::TitleBar) => 70.0,
+            (true, Detail::Full) => 130.0,
+        };
+        let fixed = clock_h + 6.0 + 7.0 + play_size + now_playing_h + 5.0 * spacing;
+
+        let mut area = content_bottom - ui.cursor().top();
+        if area < fixed + 16.0 {
+            // Too tight: let the text overlap the record rather than leave the window.
+            area = full_height;
+        }
+        let gap = ((area - fixed) * 0.2).clamp(4.0, 44.0);
+        let top_pad = ((area - fixed - 2.0 * gap) / 2.0).max(0.0);
+
+        ui.vertical_centered(|ui| {
+            ui.add_space(top_pad);
+            groove::clock(ui, &self.pomodoro.remaining_text(), &font, p.ink);
+            ui.add_space(6.0 - spacing);
+            let (filled, total) = self.pomodoro.cycle_dots();
+            groove::cycle_dots(ui, filled, total, p.ink);
+            ui.add_space(gap);
+
+            // Controls: reset · play · skip
+            let (row, _) = ui.allocate_exact_size(vec2(220.0, play_size), egui::Sense::hover());
+            let play = Rect::from_center_size(row.center(), Vec2::splat(play_size));
+            if groove::play_button(ui, play, self.pomodoro.is_running(), p.ink, p.bg).clicked() {
+                self.pomodoro.toggle();
+            }
+            let side_dx = play_size / 2.0 + 42.0;
+            let side =
+                |dx: f32| Rect::from_center_size(row.center() + vec2(dx, 0.0), vec2(36.0, 36.0));
+            if groove::ghost_button(ui, side(-side_dx), "↺", 20.0, p.ink)
+                .on_hover_text(self.prefs.lang.texts().restart)
+                .clicked()
+            {
+                self.pomodoro.reset();
+            }
+            if groove::ghost_button(ui, side(side_dx), "⏭", 20.0, p.ink)
+                .on_hover_text(self.prefs.lang.texts().skip_phase)
+                .clicked()
+            {
+                self.pomodoro.skip();
+            }
+
+            ui.add_space(gap);
+            self.now_playing(ui, p, track, width, detail);
+        });
+    }
+
+    fn now_playing(
+        &mut self,
+        ui: &mut egui::Ui,
+        p: Palette,
+        track: Option<(usize, f64)>,
+        width: f32,
+        detail: Detail,
+    ) {
+        let Some(album) = &self.album else {
+            if ui
+                .add(egui::Button::new(self.prefs.lang.texts().pick_album).frame(false))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                self.open(Page::Album);
+            }
+            return;
+        };
+
+        let in_work = self.pomodoro.phase() == Phase::Work;
+        let (title, subtitle) = match track {
+            Some((i, _)) => (
+                album.tracks[i].title.as_str(),
+                album.info.artist.name.as_str(),
+            ),
+            None if in_work => (
+                album.info.title.as_str(),
+                self.prefs.lang.texts().album_over,
+            ),
+            None => (self.prefs.lang.texts().breathe, album.info.title.as_str()),
+        };
+        let title_size = if detail == Detail::Full { 20.0 } else { 17.0 };
+        ui.add(
+            egui::Label::new(egui::RichText::new(title).font(theme::medium(title_size))).truncate(),
+        );
+        if detail == Detail::Full {
+            ui.label(egui::RichText::new(subtitle).color(p.soft(0.6)));
+            ui.add_space(6.0);
+        }
+        if detail == Detail::Title {
+            return;
+        }
+
+        let bar_w = (width - 48.0).min(340.0);
+        let position = self.pomodoro.album_position().unwrap_or(0.0);
+        let cuts = self.pomodoro.album_cuts();
+        if let Some(i) = groove::track_bar(ui, album, position, &cuts, bar_w, p.ink, in_work) {
+            let start = album.track_start(i);
+            self.pomodoro.seek_album(start);
+        }
+    }
+}

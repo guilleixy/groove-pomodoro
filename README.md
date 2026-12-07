@@ -1,85 +1,103 @@
-# eframe template
+# Groove Pomodoro
 
-[![dependency status](https://deps.rs/repo/github/emilk/eframe_template/status.svg)](https://deps.rs/repo/github/emilk/eframe_template)
-[![Build Status](https://github.com/emilk/eframe_template/workflows/CI/badge.svg)](https://github.com/emilk/eframe_template/actions?workflow=CI)
+[![CI](https://github.com/guilleixy/groove-pomodoro/actions/workflows/rust.yml/badge.svg)](https://github.com/guilleixy/groove-pomodoro/actions/workflows/rust.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-This is a template repo for [eframe](https://github.com/emilk/egui/tree/master/crates/eframe), a framework for writing apps using [egui](https://github.com/emilk/egui/).
+**A pomodoro timer that measures focus in albums.** Pick a record, press play, and work while it spins: the album is split into focus blocks, with breaks in between, and you can see which song should be playing at every moment.
 
-The goal is for this to be the simplest way to get started writing a GUI app in Rust.
+[Leer en español](README.es.md)
 
-You can compile your app natively or for the web, and share it using Github Pages.
+<p align="center"><img src="docs/screenshot.png" width="320" alt="Groove Pomodoro"></p>
 
-## Getting started
+## Features
 
-Start by clicking "Use this template" at https://github.com/emilk/eframe_template/ or follow [these instructions](https://docs.github.com/en/free-pro-team@latest/github/creating-cloning-and-archiving-repositories/creating-a-repository-from-a-template).
+- **Album-length focus.** Search any album (via the public Deezer API) and the album sets the rhythm: it's split into blocks of about your focus length (a 50 min album with 25 min focus → 2 blocks), cutting at the end of a song so a break never stops one halfway.
+- **Follow the groove.** See the song that should be playing, its progress, and the whole album as a bar with a segment per song. Click a song to jump to it and sync with your player.
+- **Spinning record.** The album cover turns as a vinyl record behind the clock while you focus (or pick the minimal layout).
+- **Classic pomodoro too.** Configurable focus, short and long breaks, rounds, and auto-start. Without an album it works as a regular pomodoro timer.
+- **Timer outside the window.** In the macOS menu bar, or as an icon with the minutes left in the Windows notification area.
+- **Themes and languages.** Six color themes (Sunset, Ocean, Forest, Bubblegum, Night, Mono), English and Spanish.
+- **Small and frameless.** A custom title bar, resizable down to a tiny window that only shows what fits.
 
-Change the name of the crate: Choose a good name for your project, and change the name to it in:
-* `Cargo.toml`
-    * Change the `package.name` from `eframe_template` to `your_crate`.
-    * Change the `package.authors`
-* `main.rs`
-    * Change `eframe_template::TemplateApp` to `your_crate::TemplateApp`
-* `index.html`
-    * Change the `<title>eframe template</title>` to `<title>your_crate</title>`. optional.
-* `assets/sw.js`
-  * Change the `'./eframe_template.js'` to `./your_crate.js` (in `filesToCache` array)
-  * Change the `'./eframe_template_bg.wasm'` to `./your_crate_bg.wasm` (in `filesToCache` array)
+## Download
 
-Alternatively, you can run `fill_template.sh` which will ask for the needed names and email and perform the above patches for you. This is particularly useful if you clone this repository outside GitHub and hence cannot make use of its
-templating function.
+Get the latest build for Windows, macOS or Linux from the [Releases](https://github.com/guilleixy/groove-pomodoro/releases) page, unzip it and run `groove-pomodoro`.
 
-### Learning about egui
+- **macOS:** the app isn't signed, so macOS may refuse to open it. Run `xattr -d com.apple.quarantine groove-pomodoro` once, or right-click → Open.
+- **Windows:** SmartScreen may warn about an unknown publisher: *More info → Run anyway*.
 
-`src/app.rs` contains a simple example app. This is just to give some inspiration - most of it can be removed if you like.
+## Build from source
 
-The official egui docs are at <https://docs.rs/egui>. If you prefer watching a video introduction, check out <https://www.youtube.com/watch?v=NtUkr_z7l84>. For inspiration, check out the [the egui web demo](https://emilk.github.io/egui/index.html) and follow the links in it to its source code.
+You need [Rust](https://rustup.rs/) (the version is pinned in `rust-toolchain.toml` and installed automatically).
 
-### Testing locally
+- **Windows:** the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the *Desktop development with C++* workload. Build from PowerShell or cmd: Git Bash ships a different `link.exe` that breaks the build.
+- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
 
-`cargo run --release`
+```sh
+git clone https://github.com/guilleixy/groove-pomodoro.git
+cd groove-pomodoro
+bash scripts/fetch_fonts.sh   # downloads the fonts (see "Fonts" below)
+cargo run --release
+```
 
-On Linux you need to first run:
+### Fonts
 
-`sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
+The app embeds [Panchang](https://www.fontshare.com/fonts/panchang) and [Outfit](https://www.fontshare.com/fonts/outfit) from Fontshare. Their license allows embedding them in the app but not redistributing the font files, so they aren't in the repository: `scripts/fetch_fonts.sh` downloads them into `assets/fonts/` (CI does the same).
 
-On Fedora Rawhide you need to run:
+### Web version
 
-`dnf install clang clang-devel clang-tools-extra libxkbcommon-devel pkg-config openssl-devel libxcb-devel gtk3-devel atk fontconfig-devel`
+The app also compiles to WebAssembly with [Trunk](https://trunkrs.dev/) (`trunk serve`), but **album search doesn't work in the browser yet**: the Deezer API doesn't send CORS headers, so browsers block the requests. The timer itself works.
 
-### Web Locally
+## Usage
 
-You can compile your app to [WASM](https://en.wikipedia.org/wiki/WebAssembly) and publish it as a web page.
+| | |
+|---|---|
+| <kbd>Space</kbd> | Start / pause |
+| <kbd>Esc</kbd> | Back to the timer |
+| ♫ | Pick an album |
+| ⚙ | Settings: durations, layout, theme, language, taskbar timer |
+| ↺ / ⏭ | Restart the phase / skip to the next one |
 
-We use [Trunk](https://trunkrs.dev/) to build for web target.
-1. Install the required target with `rustup target add wasm32-unknown-unknown`.
-2. Install Trunk with `cargo install --locked trunk`.
-3. Run `trunk serve` to build and serve on `http://127.0.0.1:8080`. Trunk will rebuild automatically if you edit the project.
-4. Open `http://127.0.0.1:8080/index.html#dev` in a browser. See the warning below.
+Drag the top row to move the window, double-click it to maximize, and drag the edges to resize.
 
-> `assets/sw.js` script will try to cache our app, and loads the cached version when it cannot connect to server allowing your app to work offline (like PWA).
-> appending `#dev` to `index.html` will skip this caching, allowing us to load the latest builds during development.
+## Project structure
 
-### Web Deploy
-1. Just run `trunk build --release`.
-2. It will generate a `dist` directory as a "static html" website
-3. Upload the `dist` directory to any of the numerous free hosting websites including [GitHub Pages](https://docs.github.com/en/free-pro-team@latest/github/working-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-4. we already provide a workflow that auto-deploys our app to GitHub pages if you enable it.
-> To enable Github Pages, you need to go to Repository -> Settings -> Pages -> Source -> set to `gh-pages` branch and `/` (root).
->
-> If `gh-pages` is not available in `Source`, just create and push a branch called `gh-pages` and it should be available.
->
-> If you renamed the `main` branch to something else (say you re-initialized the repository with `master` as the initial branch), be sure to edit the github workflows `.github/workflows/pages.yml` file to reflect the change
-> ```yml
-> on:
->   push:
->     branches:
->       - <branch name>
-> ```
+```
+src/
+├── main.rs            Entry point (native and web)
+├── app/               The app state and its screens
+│   ├── mod.rs         Frame loop, requests, window title and tray
+│   ├── header.rs      Top row / custom title bar, window resizing
+│   ├── timer_page.rs  Clock, controls, now playing, spinning record
+│   ├── album_page.rs  Album search (debounced)
+│   └── settings_page.rs
+├── pomodoro.rs        Timer state machine (phases, rounds, album blocks)
+├── music.rs           Deezer API client and album splitting
+├── prefs.rs           Saved preferences (language, theme, layout…)
+├── theme.rs           Fonts and color themes
+├── i18n.rs            Translations
+├── tray.rs            Menu bar / notification area timer
+└── widgets/           Custom-painted widgets and the settings form
+examples/make_icon.rs  Draws the app icon (cargo run --example make_icon)
+scripts/               fetch_fonts.sh, check.sh (runs the CI checks locally)
+assets/                Icons and web files
+```
 
-You can test the template app at <https://emilk.github.io/eframe_template/>.
+## Contributing
 
-## Updating egui
+Contributions are welcome: bug reports, ideas, translations and code. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-As of 2023, egui is in active development with frequent releases with breaking changes. [eframe_template](https://github.com/emilk/eframe_template/) will be updated in lock-step to always use the latest version of egui.
+## Credits
 
-When updating `egui` and `eframe` it is recommended you do so one version at the time, and read about the changes in [the egui changelog](https://github.com/emilk/egui/blob/master/CHANGELOG.md) and [eframe changelog](https://github.com/emilk/egui/blob/master/crates/eframe/CHANGELOG.md).
+- Album data from the [Deezer API](https://developers.deezer.com/). This project isn't affiliated with Deezer.
+- Built with [egui and eframe](https://github.com/emilk/egui), starting from [eframe_template](https://github.com/emilk/eframe_template).
+- Fonts by the [Indian Type Foundry](https://www.fontshare.com/), color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option. The fonts are not covered by this license (see [Fonts](#fonts)).

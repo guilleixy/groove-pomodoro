@@ -1,0 +1,243 @@
+//! Fonts (Panchang + Outfit) and the color themes.
+
+use std::sync::Arc;
+
+use egui::{Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
+
+use crate::pomodoro::Phase;
+
+const fn hex(rgb: u32) -> Color32 {
+    Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
+/// A color theme the user can pick in the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub enum Theme {
+    #[default]
+    Sunset,
+    Ocean,
+    Forest,
+    Bubblegum,
+    Night,
+    Mono,
+}
+
+/// Background and text color of each phase, plus the record's and the accent color.
+struct Scheme {
+    work: (Color32, Color32),
+    short_break: (Color32, Color32),
+    long_break: (Color32, Color32),
+    /// Color of the background record (drawn faded, so it should be dark).
+    disc: Color32,
+    /// Text selection and the record label before the cover loads.
+    accent: Color32,
+}
+
+impl Theme {
+    pub const ALL: [Self; 6] = [
+        Self::Sunset,
+        Self::Ocean,
+        Self::Forest,
+        Self::Bubblegum,
+        Self::Night,
+        Self::Mono,
+    ];
+
+    fn scheme(self) -> Scheme {
+        match self {
+            // https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200
+            Self::Sunset => Scheme {
+                work: (hex(0xEE6200), hex(0xF7D794)),
+                short_break: (hex(0xF7D794), hex(0x3B1A05)),
+                long_break: (hex(0xFBA17E), hex(0x3B1A05)),
+                disc: hex(0x3B1A05),
+                accent: hex(0xFF9A00),
+            },
+            Self::Ocean => Scheme {
+                work: (hex(0x1D4E89), hex(0xEAF4FB)),
+                short_break: (hex(0xBFE3F2), hex(0x0E2A47)),
+                long_break: (hex(0x7FB7D9), hex(0x0E2A47)),
+                disc: hex(0x0B1E33),
+                accent: hex(0x4FA3D9),
+            },
+            Self::Forest => Scheme {
+                work: (hex(0x2F5D3A), hex(0xF1E9D2)),
+                short_break: (hex(0xDDE5B6), hex(0x1E3324)),
+                long_break: (hex(0xA3B18A), hex(0x1E3324)),
+                disc: hex(0x142218),
+                accent: hex(0x7FA36B),
+            },
+            Self::Bubblegum => Scheme {
+                work: (hex(0xE0457B), hex(0xFFE4EE)),
+                short_break: (hex(0xFFD1E0), hex(0x4A1028)),
+                long_break: (hex(0xF7A1BE), hex(0x4A1028)),
+                disc: hex(0x3A0A1F),
+                accent: hex(0xFF7AA2),
+            },
+            Self::Night => Scheme {
+                work: (hex(0x1C1A2E), hex(0xF2D7A6)),
+                short_break: (hex(0x2B2840), hex(0xE7E3F7)),
+                long_break: (hex(0x3A3557), hex(0xE7E3F7)),
+                disc: hex(0x000000),
+                accent: hex(0x8C7AE6),
+            },
+            Self::Mono => Scheme {
+                work: (hex(0x151515), hex(0xF2F2F2)),
+                short_break: (hex(0xF2F2F2), hex(0x151515)),
+                long_break: (hex(0xD6D6D6), hex(0x151515)),
+                disc: hex(0x000000),
+                accent: hex(0x888888),
+            },
+        }
+    }
+
+    /// The backgrounds of the three phases, to preview the theme.
+    pub fn swatch(self) -> [Color32; 3] {
+        let s = self.scheme();
+        [s.work.0, s.short_break.0, s.long_break.0]
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub bg: Color32,
+    pub ink: Color32,
+    pub disc: Color32,
+    pub accent: Color32,
+}
+
+impl Palette {
+    pub fn new(theme: Theme, phase: Phase) -> Self {
+        let s = theme.scheme();
+        let (bg, ink) = match phase {
+            Phase::Work => s.work,
+            Phase::ShortBreak => s.short_break,
+            Phase::LongBreak => s.long_break,
+        };
+        Self {
+            bg,
+            ink,
+            disc: s.disc,
+            accent: s.accent,
+        }
+    }
+
+    /// The ink color, faded.
+    pub fn soft(self, amount: f32) -> Color32 {
+        self.ink.gamma_multiply(amount)
+    }
+}
+
+const PANCHANG: &str = "panchang";
+const OUTFIT_MEDIUM: &str = "outfit-medium";
+
+/// Big display font (Panchang Bold).
+pub fn display(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(PANCHANG.into()))
+}
+
+/// Body text (Outfit Regular).
+pub fn body(size: f32) -> FontId {
+    FontId::proportional(size)
+}
+
+/// Emphasized body text (Outfit Medium).
+pub fn medium(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(OUTFIT_MEDIUM.into()))
+}
+
+pub fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let files: [(&str, &'static [u8]); 3] = [
+        (
+            "outfit",
+            include_bytes!("../assets/fonts/Outfit-Regular.ttf"),
+        ),
+        (
+            OUTFIT_MEDIUM,
+            include_bytes!("../assets/fonts/Outfit-Medium.ttf"),
+        ),
+        (
+            PANCHANG,
+            include_bytes!("../assets/fonts/Panchang-Bold.ttf"),
+        ),
+    ];
+    for (name, bytes) in files {
+        fonts
+            .font_data
+            .insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+    }
+
+    // egui's default fonts stay as fallbacks for symbols and emoji.
+    let fallbacks = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let with_fallbacks = |first: &str| {
+        let mut list = vec![first.to_owned()];
+        list.extend(fallbacks.iter().cloned());
+        list
+    };
+    fonts
+        .families
+        .insert(FontFamily::Proportional, with_fallbacks("outfit"));
+    fonts.families.insert(
+        FontFamily::Name(OUTFIT_MEDIUM.into()),
+        with_fallbacks(OUTFIT_MEDIUM),
+    );
+    fonts
+        .families
+        .insert(FontFamily::Name(PANCHANG.into()), with_fallbacks(PANCHANG));
+
+    ctx.set_fonts(fonts);
+}
+
+/// Restyle egui with the palette of the current phase.
+pub fn apply(ctx: &egui::Context, p: Palette) {
+    ctx.style_mut(|style| {
+        style.text_styles = [
+            (TextStyle::Small, body(13.0)),
+            (TextStyle::Body, body(16.0)),
+            (TextStyle::Button, medium(16.0)),
+            (TextStyle::Heading, display(16.0)),
+            (TextStyle::Monospace, FontId::monospace(14.0)),
+        ]
+        .into();
+        style.spacing.item_spacing = egui::vec2(10.0, 10.0);
+        style.spacing.button_padding = egui::vec2(14.0, 6.0);
+        style.spacing.slider_width = 180.0;
+
+        let v = &mut style.visuals;
+        *v = egui::Visuals::light();
+        v.override_text_color = Some(p.ink);
+        v.panel_fill = p.bg;
+        v.window_fill = p.bg;
+        v.window_stroke = Stroke::new(1.0, p.soft(0.3));
+        v.window_shadow = egui::Shadow::NONE;
+        v.popup_shadow = egui::Shadow::NONE;
+        v.extreme_bg_color = p.soft(0.1);
+        v.faint_bg_color = p.soft(0.05);
+        v.hyperlink_color = p.ink;
+        v.selection.bg_fill = p.accent.gamma_multiply(0.7);
+        v.selection.stroke = Stroke::new(1.5, p.ink);
+        v.text_cursor.stroke = Stroke::new(2.0, p.ink);
+
+        let w = &mut v.widgets;
+        for (state, fill) in [
+            (&mut w.noninteractive, 0.0_f32),
+            (&mut w.inactive, 0.12),
+            (&mut w.hovered, 0.2),
+            (&mut w.active, 0.3),
+            (&mut w.open, 0.2),
+        ] {
+            state.bg_fill = p.soft(fill.max(0.12));
+            state.weak_bg_fill = p.soft(fill);
+            state.bg_stroke = Stroke::NONE;
+            state.fg_stroke = Stroke::new(1.5, p.ink);
+            state.corner_radius = CornerRadius::same(12);
+            state.expansion = 0.0;
+        }
+        w.noninteractive.bg_stroke = Stroke::new(1.0, p.soft(0.2));
+    });
+}

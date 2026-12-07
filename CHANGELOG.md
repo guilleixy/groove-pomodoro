@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - Unreleased
+
+First public version.
+
+### Added
+
+- Pomodoro timer with focus, short and long breaks, rounds and auto-start.
+- Album search through the Deezer API, with search-as-you-type.
+- Albums split into focus blocks of about the focus length, cut at the end of a song.
+- Now playing: current song, its progress and the album as a bar with the block cuts.
+- Vinyl layout with the album cover spinning behind the clock, and a minimal layout.
+- Six color themes and English / Spanish translations.
+- Custom title bar, rounded frameless window, compact layout for small windows.
+- Timer in the macOS menu bar and the Windows notification area.
+- App icon.
+
+[Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/guilleixy/groove-pomodoro/releases/tag/v0.1.0

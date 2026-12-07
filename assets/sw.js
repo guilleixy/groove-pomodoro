@@ -1,4 +1,4 @@
-var cacheName = "egui-template-pwa";
+var cacheName = "groove-pomodoro-pwa";
 var filesToCache = [
   "./",
   "./index.html",
