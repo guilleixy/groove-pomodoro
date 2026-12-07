@@ -1,0 +1,84 @@
+# Groove Pomodoro
+
+[![CI](https://github.com/guilleixy/groove-pomodoro/actions/workflows/rust.yml/badge.svg)](https://github.com/guilleixy/groove-pomodoro/actions/workflows/rust.yml)
+[![Licencia: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licencia)
+
+**Un pomodoro que mide el enfoque en álbumes.** Elige un disco, dale al play y trabaja mientras gira: el álbum se reparte en bloques de enfoque con pausas entre medias, y en todo momento ves qué canción debería estar sonando.
+
+[Read in English](README.md)
+
+<p align="center"><img src="docs/screenshot.png" width="320" alt="Groove Pomodoro"></p>
+
+## Funciones
+
+- **Enfoque a la medida del álbum.** Busca cualquier álbum (con la API pública de Deezer) y el disco marca el ritmo: se reparte en bloques de más o menos tu duración de enfoque (un álbum de 50 min con 25 min de enfoque → 2 bloques), cortando al final de una canción para que una pausa nunca deje un tema a medias.
+- **Sigue el groove.** Ves la canción que toca, su progreso y el álbum entero como una barra con un trozo por canción. Clica una canción para saltar a ella y cuadrarlo con tu reproductor.
+- **Vinilo que gira.** La portada gira como un disco detrás del reloj mientras te concentras (o elige el diseño minimalista).
+- **También pomodoro clásico.** Enfoque, pausas corta y larga, rondas y encadenar fases configurables. Sin álbum funciona como un pomodoro normal.
+- **El contador fuera de la ventana.** En la barra de menús de macOS, o como icono con los minutos en la bandeja de Windows.
+- **Temas e idiomas.** Seis temas de color (Atardecer, Océano, Bosque, Chicle, Noche, Mono), español e inglés.
+- **Pequeña y sin marco.** Barra de título propia y redimensionable hasta una ventana mínima que solo muestra lo que cabe.
+
+## Descarga
+
+Descarga la última versión para Windows, macOS o Linux desde [Releases](https://github.com/guilleixy/groove-pomodoro/releases), descomprímela y ejecuta `groove-pomodoro`.
+
+- **macOS:** la app no está firmada y macOS puede negarse a abrirla. Ejecuta `xattr -d com.apple.quarantine groove-pomodoro` una vez, o clic derecho → Abrir.
+- **Windows:** SmartScreen puede avisar de un editor desconocido: *Más información → Ejecutar de todas formas*.
+
+## Compilar desde el código
+
+Necesitas [Rust](https://rustup.rs/) (la versión está fijada en `rust-toolchain.toml` y se instala sola).
+
+- **Windows:** las [Build Tools de Visual Studio](https://visualstudio.microsoft.com/downloads/) con *Desarrollo para el escritorio con C++*. Compila desde PowerShell o cmd: Git Bash trae otro `link.exe` que rompe la compilación.
+- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
+
+```sh
+git clone https://github.com/guilleixy/groove-pomodoro.git
+cd groove-pomodoro
+bash scripts/fetch_fonts.sh   # descarga las fuentes (ver "Fuentes")
+cargo run --release
+```
+
+### Fuentes
+
+La app incluye [Panchang](https://www.fontshare.com/fonts/panchang) y [Outfit](https://www.fontshare.com/fonts/outfit) de Fontshare. Su licencia permite incrustarlas en la app pero no redistribuir los archivos, así que no están en el repositorio: `scripts/fetch_fonts.sh` las descarga en `assets/fonts/` (el CI hace lo mismo).
+
+### Versión web
+
+La app también compila a WebAssembly con [Trunk](https://trunkrs.dev/) (`trunk serve`), pero **la búsqueda de álbumes aún no funciona en el navegador**: la API de Deezer no envía cabeceras CORS y los navegadores bloquean las peticiones. El temporizador sí funciona.
+
+## Uso
+
+| | |
+|---|---|
+| <kbd>Espacio</kbd> | Empezar / pausar |
+| <kbd>Esc</kbd> | Volver al reloj |
+| ♫ | Elegir álbum |
+| ⚙ | Ajustes: duraciones, diseño, tema, idioma, contador en la barra |
+| ↺ / ⏭ | Reiniciar la fase / saltar a la siguiente |
+
+Arrastra la fila de arriba para mover la ventana, doble clic para maximizar y arrastra los bordes para redimensionar.
+
+## Estructura del proyecto
+
+Ver la [sección en inglés](README.md#project-structure).
+
+## Contribuir
+
+Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Créditos
+
+- Datos de álbumes de la [API de Deezer](https://developers.deezer.com/). Este proyecto no está afiliado a Deezer.
+- Hecho con [egui y eframe](https://github.com/emilk/egui), a partir de [eframe_template](https://github.com/emilk/eframe_template).
+- Fuentes de [Indian Type Foundry](https://www.fontshare.com/), paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
+
+## Licencia
+
+Con licencia a tu elección entre
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- Licencia MIT ([LICENSE-MIT](LICENSE-MIT))
+
+Las fuentes no están cubiertas por esta licencia (ver [Fuentes](#fuentes)).
