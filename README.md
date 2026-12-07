@@ -86,7 +86,8 @@ src/
 └── widgets/           Custom-painted widgets and the settings form
 examples/make_icon.rs  Draws the app icon (cargo run --example make_icon)
 scripts/               fetch_fonts.sh, check.sh (runs the CI checks locally),
-                       bundle_macos.sh (makes the macOS .app)
+                       bundle_macos.sh (makes the macOS .app), package_msix.ps1 (Microsoft Store)
+packaging/windows/     Microsoft Store manifest and logos (see its README)
 assets/                Icons and web files
 ```
 
@@ -99,6 +100,10 @@ Contributions are welcome: bug reports, ideas, translations and code. See [CONTR
 - Album data from the [Deezer API](https://developers.deezer.com/). This project isn't affiliated with Deezer.
 - Built with [egui and eframe](https://github.com/emilk/egui), starting from [eframe_template](https://github.com/emilk/eframe_template).
 - Fonts by the [Indian Type Foundry](https://www.fontshare.com/), color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
+
+## Privacy
+
+Groove Pomodoro doesn't collect any data. Album searches go to the Deezer API. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 

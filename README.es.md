@@ -80,6 +80,10 @@ Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee 
 - Hecho con [egui y eframe](https://github.com/emilk/egui), a partir de [eframe_template](https://github.com/emilk/eframe_template).
 - Fuentes de [Indian Type Foundry](https://www.fontshare.com/), paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
 
+## Privacidad
+
+Groove Pomodoro no recoge ningún dato. Las búsquedas de álbumes van a la API de Deezer. Ver [PRIVACY.md](PRIVACY.md) (en inglés).
+
 ## Licencia
 
 Con licencia a tu elección entre

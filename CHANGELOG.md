@@ -6,6 +6,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- Microsoft Store package (MSIX), built by the release workflow.
+- Privacy policy.
+
 ## [0.1.0] - 2026-12-08
 
 First public version.
