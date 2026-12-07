@@ -1,6 +1,6 @@
 [package]
 name = "groove_pomodoro"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Guillermo Bernal <guillermobernallou@gmail.com>"]
 description = "A pomodoro timer that measures focus in albums: pick a record and work while it plays."
 license = "MIT OR Apache-2.0"
