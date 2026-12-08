@@ -160,7 +160,7 @@ impl Link {
 
     /// Reach Spotify through its Web API (on every device) instead of the media controls.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn set_spotify(&self, spotify: Option<crate::spotify::Spotify>) {
+    pub fn set_spotify(&self, spotify: Option<crate::services::spotify::Spotify>) {
         self.0.set_spotify(spotify);
     }
 
@@ -200,7 +200,7 @@ mod native {
         pub fn send(&self, _id: &str, _command: Command) {}
 
         #[cfg(not(target_arch = "wasm32"))]
-        pub fn set_spotify(&self, _spotify: Option<crate::spotify::Spotify>) {}
+        pub fn set_spotify(&self, _spotify: Option<crate::services::spotify::Spotify>) {}
 
         pub fn queue(&self) -> Vec<super::Queued> {
             Vec::new()
@@ -219,7 +219,7 @@ mod native {
     use std::time::{Duration, Instant};
 
     use super::{Backend, Command, Playing, Queued, SPOTIFY_REMOTE, Wake};
-    use crate::spotify::{self, Spotify};
+    use crate::services::spotify::{self, Spotify};
 
     /// Spotify's state is read at most this often (its Web API has no events).
     const SPOTIFY_EVERY: Duration = Duration::from_millis(900);

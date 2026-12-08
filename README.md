@@ -96,26 +96,31 @@ Drag the top row to move the window, double-click it to maximize, and drag the e
 
 ```
 src/
-├── main.rs            Entry point (native and web)
-├── app/               The app state and its screens
-│   ├── mod.rs         Frame loop, requests, window title and tray
-│   ├── header.rs      Top row / custom title bar, window resizing
-│   ├── timer_page.rs  Clock, controls, now playing, spinning record
-│   ├── album_page.rs  Picking music: search, your library, what's playing
-│   ├── records.rs     Loading records from Deezer, links, Spotify, TIDAL or the player
-│   └── settings_page.rs
-├── pomodoro.rs        Timer state machine (phases, rounds, album blocks)
-├── music.rs           Deezer API client (albums, playlists, links) and album splitting
-├── oauth.rs           Logging in to a service in the browser (PKCE, local address)
-├── spotify.rs         Spotify Web API: login, library, playback and queue
-├── tidal.rs           TIDAL API: login, library, albums and playlists
-├── chameleon.rs       Colors from the album cover (Chameleon, Mosaic and Cover layouts)
-├── player/            Sync with the music player (Windows SMTC, Linux MPRIS, macOS scripts, Spotify)
-├── prefs.rs           Saved preferences (language, theme, layout…)
-├── theme.rs           Fonts and color themes
-├── i18n.rs            Translations
-├── tray.rs            Menu bar / notification area timer
-└── widgets/           Custom-painted widgets and the settings form
+├── main.rs              Entry point (native and web)
+├── domain/              What the app is about, with no UI, service or platform
+│   ├── pomodoro.rs      Timer state machine (phases, rounds, album blocks)
+│   └── music.rs         Records and their songs, album splitting, Deezer client, links
+├── services/            Music services over the network (desktop app)
+│   ├── oauth.rs         Logging in to a service in the browser (PKCE, local address)
+│   ├── spotify.rs       Spotify Web API: login, library, playback and queue
+│   └── tidal.rs         TIDAL API: login, library, albums and playlists
+├── platform/            The computer the app runs on
+│   ├── player/          Sync with the music player (Windows SMTC, Linux MPRIS, macOS scripts, Spotify)
+│   ├── sound.rs         The chimes, synthesized and played
+│   └── tray.rs          Menu bar / notification area timer
+└── ui/                  The user interface
+    ├── app/             The app state and its screens
+    │   ├── mod.rs       Frame loop, requests, window title and tray
+    │   ├── header.rs    Top row / custom title bar, window resizing
+    │   ├── timer_page.rs  Clock, controls, now playing, spinning record
+    │   ├── album_page.rs  Picking music: search, your library, what's playing
+    │   ├── records.rs   Loading records from Deezer, links, Spotify, TIDAL or the player
+    │   └── settings_page.rs
+    ├── widgets/         Custom-painted widgets and the settings form
+    ├── chameleon.rs     Colors from the album cover (Chameleon, Mosaic and Cover layouts)
+    ├── theme.rs         Fonts and color themes
+    ├── i18n.rs          Translations
+    └── prefs.rs         Saved preferences (language, theme, layout…)
 examples/make_icon.rs  Draws the app icon (cargo run --example make_icon)
 scripts/               check.sh (runs the CI checks locally),
                        bundle_macos.sh (makes the macOS .app), package_msix.ps1 (Microsoft Store)

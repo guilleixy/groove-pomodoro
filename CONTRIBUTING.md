@@ -26,13 +26,13 @@ cargo test
 or everything at once (needs [Trunk](https://trunkrs.dev/) for the web build): `bash scripts/check.sh`
 
 - Keep pull requests focused on one change, and describe what and why.
-- Add tests for logic (see `src/pomodoro.rs` and `src/music.rs`).
+- Add tests for logic (see `src/domain/`).
 - The lints in `Cargo.toml` are strict on purpose. If one gets in the way, prefer `#[expect(lint, reason = "...")]` over `allow`.
 
 ## Common changes
 
-- **Add a language:** in `src/i18n.rs`, add a variant to `Lang`, a `Texts` constant with the translations, and list it in `Lang::ALL`, `Lang::name` and `Lang::texts`.
-- **Add a color theme:** in `src/theme.rs`, add a variant to `Theme`, its colors in `Theme::scheme`, list it in `Theme::ALL`, and add its name to `themes` in every language in `src/i18n.rs`.
+- **Add a language:** in `src/ui/i18n.rs`, add a variant to `Lang`, a `Texts` constant with the translations, and list it in `Lang::ALL`, `Lang::name` and `Lang::texts`.
+- **Add a color theme:** in `src/ui/theme.rs`, add a variant to `Theme`, its colors in `Theme::scheme`, list it in `Theme::ALL`, and add its name to `themes` in every language in `src/ui/i18n.rs`.
 - **Change the icon:** edit `examples/make_icon.rs` and run `cargo run --example make_icon`; it rewrites the icons in `assets/`.
 
 ## Releases

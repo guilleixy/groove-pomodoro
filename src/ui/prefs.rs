@@ -1,8 +1,8 @@
 //! App-wide preferences, picked in the settings screen and saved between runs.
 
-use crate::i18n::Lang;
-use crate::sound::{Chime, SoundTheme};
-use crate::theme::Theme;
+use crate::ui::i18n::Lang;
+use crate::platform::sound::{Chime, SoundTheme};
+use crate::ui::theme::Theme;
 
 /// What the timer screen looks like.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -40,10 +40,10 @@ impl Layout {
     }
 
     /// Whether the album cover fills the background.
-    pub fn backdrop(self) -> Option<crate::chameleon::Backdrop> {
+    pub fn backdrop(self) -> Option<crate::ui::chameleon::Backdrop> {
         match self {
-            Self::Mosaic => Some(crate::chameleon::Backdrop::Mosaic),
-            Self::Cover => Some(crate::chameleon::Backdrop::Cover),
+            Self::Mosaic => Some(crate::ui::chameleon::Backdrop::Mosaic),
+            Self::Cover => Some(crate::ui::chameleon::Backdrop::Cover),
             Self::Vinyl | Self::Minimal | Self::Chameleon => None,
         }
     }
@@ -68,9 +68,9 @@ pub struct Prefs {
     /// The Spotify and TIDAL logins, kept to stay logged in. (Stored with the rest of the
     /// app's state, in the user's own app data folder.)
     #[cfg(not(target_arch = "wasm32"))]
-    pub spotify: crate::spotify::Tokens,
+    pub spotify: crate::services::spotify::Tokens,
     #[cfg(not(target_arch = "wasm32"))]
-    pub tidal: crate::tidal::Tokens,
+    pub tidal: crate::services::tidal::Tokens,
 }
 
 impl Prefs {
@@ -79,7 +79,7 @@ impl Prefs {
         if self.sound {
             // Squared, to follow how loudness is heard.
             let volume = (f32::from(self.volume.min(100)) / 100.0).powi(2);
-            crate::sound::play(self.sound_theme, chime, volume);
+            crate::platform::sound::play(self.sound_theme, chime, volume);
         }
     }
 }
@@ -96,9 +96,9 @@ impl Default for Prefs {
             volume: 70,
             sound_theme: SoundTheme::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            spotify: crate::spotify::Tokens::default(),
+            spotify: crate::services::spotify::Tokens::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            tidal: crate::tidal::Tokens::default(),
+            tidal: crate::services::tidal::Tokens::default(),
         }
     }
 }

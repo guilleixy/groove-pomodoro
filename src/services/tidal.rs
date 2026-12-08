@@ -14,8 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use crate::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, url_encode};
-use crate::oauth::{self, now_secs};
+use crate::domain::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, url_encode};
+use crate::services::oauth::{self, now_secs};
 
 const API: &str = "https://openapi.tidal.com/v2";
 const AUTHORIZE: &str = "https://login.tidal.com/authorize";

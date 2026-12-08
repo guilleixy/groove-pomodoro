@@ -2,12 +2,12 @@
 
 use egui::{Color32, Response, Sense, Stroke, Ui, vec2};
 
-use crate::i18n::Lang;
-use crate::player::{self, Playing};
-use crate::pomodoro::{Pomodoro, Settings};
-use crate::prefs::{Layout, Prefs};
-use crate::sound::{Chime, SoundTheme};
-use crate::theme::{self, Palette, Theme};
+use crate::ui::i18n::Lang;
+use crate::platform::player::{self, Playing};
+use crate::domain::pomodoro::{Pomodoro, Settings};
+use crate::ui::prefs::{Layout, Prefs};
+use crate::platform::sound::{Chime, SoundTheme};
+use crate::ui::theme::{self, Palette, Theme};
 
 /// Below this width, each label goes above its controls instead of beside them.
 const NARROW: f32 = 420.0;

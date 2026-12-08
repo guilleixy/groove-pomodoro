@@ -3,12 +3,12 @@
 //! record on Spotify so the player can be told to play it.
 
 use super::{GrooveApp, Page};
-use crate::music::{self, Album, AlbumSummary, Link, Pending, Track, simplify};
-use crate::player::Playing;
+use crate::domain::music::{self, Album, AlbumSummary, Link, Pending, Track, simplify};
+use crate::platform::player::Playing;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::spotify::{self, Spotify};
+use crate::services::spotify::{self, Spotify};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::tidal::{self, Tidal};
+use crate::services::tidal::{self, Tidal};
 
 /// Spotify is asked for each song of a playlist from elsewhere: not for huge ones.
 #[cfg(not(target_arch = "wasm32"))]
@@ -461,7 +461,7 @@ impl GrooveApp {
 }
 
 /// Move the timer to where `playing` is in `album`, and run it if the music is playing.
-fn adopt(pomo: &mut crate::pomodoro::Pomodoro, album: &Album, playing: &Playing) {
+fn adopt(pomo: &mut crate::domain::pomodoro::Pomodoro, album: &Album, playing: &Playing) {
     let by_uri = playing.track_uri.as_ref().and_then(|uri| {
         album
             .tracks
@@ -486,7 +486,7 @@ fn adopt(pomo: &mut crate::pomodoro::Pomodoro, album: &Album, playing: &Playing)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pomodoro::Pomodoro;
+    use crate::domain::pomodoro::Pomodoro;
 
     #[test]
     fn grooving_with_what_plays_picks_up_where_it_is() {

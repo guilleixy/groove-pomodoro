@@ -5,10 +5,10 @@ use egui::{Color32, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
-use crate::music::{self, AlbumSummary, Kind};
-use crate::theme::{self, Palette};
-use crate::widgets::groove;
-use crate::widgets::search_bar::{SearchInput, search_bar};
+use crate::domain::music::{self, AlbumSummary, Kind};
+use crate::ui::theme::{self, Palette};
+use crate::ui::widgets::groove;
+use crate::ui::widgets::search_bar::{SearchInput, search_bar};
 
 /// Seconds to wait after the last keystroke before searching.
 const SEARCH_DEBOUNCE: f64 = 0.35;
@@ -57,7 +57,7 @@ impl GrooveApp {
                 #[cfg(target_arch = "wasm32")]
                 let _: egui::Response = library;
             }
-            if crate::player::SUPPORTED && self.prefs.player_sync {
+            if crate::platform::player::SUPPORTED && self.prefs.player_sync {
                 ui.selectable_value(&mut self.music_tab, Tab::Playing, t.tab_now);
             }
         });
@@ -283,7 +283,7 @@ fn record_list(
     list: &[AlbumSummary],
     current: Option<&str>,
     p: Palette,
-    t: &crate::i18n::Texts,
+    t: &crate::ui::i18n::Texts,
 ) -> Option<AlbumSummary> {
     let mut clicked = None;
     for record in list {
@@ -299,7 +299,7 @@ fn album_row(
     album: &AlbumSummary,
     selected: bool,
     p: Palette,
-    t: &crate::i18n::Texts,
+    t: &crate::ui::i18n::Texts,
 ) -> egui::Response {
     let byline = match album.kind {
         Kind::Album => album.artist.name.clone(),

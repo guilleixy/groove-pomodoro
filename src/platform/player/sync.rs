@@ -12,8 +12,8 @@
 //! before believing what it says again, so it doesn't undo what the user just did.
 
 use super::{Command, PlayAt, Playing};
-use crate::music::{Album, Kind, simplify};
-use crate::pomodoro::{Phase, Pomodoro};
+use crate::domain::music::{Album, Kind, simplify};
+use crate::domain::pomodoro::{Phase, Pomodoro};
 
 /// Seconds the player gets to catch up with a command.
 const QUIET: f64 = 2.0;
@@ -368,7 +368,7 @@ fn track_index(album: &Album, player: &Playing, near: Option<usize>) -> Option<u
 
     let near = near_index;
     let artist = simplify(&player.artist);
-    let same_artist = |track: &crate::music::Track| {
+    let same_artist = |track: &crate::domain::music::Track| {
         album.info.kind == Kind::Album || artist.is_empty() || {
             let theirs = simplify(&track.artist.name);
             theirs.is_empty() || artist.contains(&theirs) || theirs.contains(&artist)
@@ -391,7 +391,7 @@ fn track_index(album: &Album, player: &Playing, near: Option<usize>) -> Option<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::music::{AlbumSummary, Artist, Track};
+    use crate::domain::music::{AlbumSummary, Artist, Track};
 
     /// Three 100 s songs in blocks of about 150 s: the cut moves to the end of the first song,
     /// so the blocks are 0–100 and 100–300.
@@ -562,7 +562,7 @@ mod tests {
             t.spotify = Some(format!("spotify:track:{i}"));
         }
         Playing {
-            id: crate::player::SPOTIFY_REMOTE.to_owned(),
+            id: crate::platform::player::SPOTIFY_REMOTE.to_owned(),
             remote: true,
             ..playing("Yesterday", false, 0.0)
         }

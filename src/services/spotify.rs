@@ -15,9 +15,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, simplify, url_encode};
-use crate::oauth::{self, now_secs};
-use crate::player::PlayAt;
+use crate::domain::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, simplify, url_encode};
+use crate::services::oauth::{self, now_secs};
+use crate::platform::player::PlayAt;
 
 /// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.
 pub fn client_id() -> Option<&'static str> {
@@ -106,7 +106,7 @@ fn token_request(pairs: &[(&str, &str)]) -> Result<Value> {
     })
 }
 
-pub use crate::oauth::spawn;
+pub use crate::services::oauth::spawn;
 
 /// Logs in: opens Spotify's login page in the browser and waits for the user to come back.
 pub fn login(ctx: &egui::Context, client_id: &str) -> Pending<Spotify> {

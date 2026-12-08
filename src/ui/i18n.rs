@@ -3,10 +3,10 @@
 //! To add a language: add a variant to [`Lang`], a [`Texts`] constant for it, and list it in
 //! [`Lang::ALL`], [`Lang::name`] and [`Lang::texts`].
 
-use crate::pomodoro::Phase;
-use crate::prefs::Layout;
-use crate::sound::SoundTheme;
-use crate::theme::Theme;
+use crate::domain::pomodoro::Phase;
+use crate::ui::prefs::Layout;
+use crate::platform::sound::SoundTheme;
+use crate::ui::theme::Theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum Lang {

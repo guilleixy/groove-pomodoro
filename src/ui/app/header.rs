@@ -3,8 +3,8 @@
 use egui::{Align2, Id, Rect, ResizeDirection, Sense, Vec2, ViewportCommand, pos2, vec2};
 
 use super::GrooveApp;
-use crate::theme::{self, Palette};
-use crate::widgets::groove::{self, WindowButton};
+use crate::ui::theme::{self, Palette};
+use crate::ui::widgets::groove::{self, WindowButton};
 
 /// Width of the invisible border that resizes the window (we draw our own title bar).
 const RESIZE_EDGE: f32 = 6.0;

@@ -3,8 +3,8 @@
 use super::header::Icon;
 use super::{GrooveApp, Page};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::widgets::settings::Service;
-use crate::widgets::settings::{self, AccountAction};
+use crate::ui::widgets::settings::Service;
+use crate::ui::widgets::settings::{self, AccountAction};
 
 impl GrooveApp {
     pub(super) fn settings_page(&mut self, ui: &mut egui::Ui) {
@@ -50,7 +50,7 @@ impl GrooveApp {
             user.map(|u| if u.is_empty() { service.to_owned() } else { u })
         };
         let mut accounts = Vec::new();
-        if crate::spotify::client_id().is_some() || self.records.account.is_some() {
+        if crate::services::spotify::client_id().is_some() || self.records.account.is_some() {
             accounts.push(settings::AccountStatus {
                 service: Service::Spotify,
                 user: named(
@@ -60,7 +60,7 @@ impl GrooveApp {
                 waiting: self.records.login.is_some(),
             });
         }
-        if crate::tidal::client_id().is_some() || self.records.tidal_account.is_some() {
+        if crate::services::tidal::client_id().is_some() || self.records.tidal_account.is_some() {
             accounts.push(settings::AccountStatus {
                 service: Service::Tidal,
                 user: named(

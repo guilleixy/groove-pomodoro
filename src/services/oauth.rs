@@ -10,7 +10,7 @@ use base64::Engine as _;
 use serde_json::Value;
 use sha2::Digest as _;
 
-use crate::music::url_encode;
+use crate::domain::music::url_encode;
 
 /// Where the service sends the user back after they log in. It has to be listed, exactly like
 /// this, in the app's settings in the service's developer dashboard.
@@ -191,14 +191,14 @@ fn respond(stream: &mut std::net::TcpStream, status: &str, body: &str) {
 pub fn spawn<T: Send + 'static, E: std::fmt::Display>(
     ctx: &egui::Context,
     job: impl FnOnce() -> Result<T, E> + Send + 'static,
-) -> crate::music::Pending<T> {
+) -> crate::domain::music::Pending<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         tx.send(job().map_err(|e| e.to_string())).ok();
         ctx.request_repaint();
     });
-    crate::music::Pending(rx)
+    crate::domain::music::Pending(rx)
 }
 
 /// A client id built in from the environment at build time (see `build.rs`), if it's set.

@@ -48,9 +48,9 @@ winresource = "0.1"
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11.8"
-# Plays the chimes (see src/sound.rs):
+# Plays the chimes (see src/platform/sound.rs):
 cpal = "0.18"
-# Logging in to Spotify (see src/spotify.rs): the PKCE challenge and its random verifier.
+# Logging in to Spotify (see src/services/spotify.rs): the PKCE challenge and its random verifier.
 base64 = "0.22"
 getrandom = "0.3"
 sha2 = "0.10"
@@ -59,7 +59,7 @@ sha2 = "0.10"
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.21", default-features = false }
 
-# Syncing with the music player through the system's media controls (see src/player/):
+# Syncing with the music player through the system's media controls (see src/platform/player/):
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.61", features = ["Media_Control", "Foundation"] }
 
@@ -74,7 +74,7 @@ js-sys = "0.3"
 # To access the DOM: hide the loading text, and add the <script> tags of JSONP requests.
 web-sys = { version = "0.3.70", features = [
     "Document", "Element", "HtmlElement", "HtmlScriptElement", "Window",
-    # The chimes (see src/sound.rs):
+    # The chimes (see src/platform/sound.rs):
     "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioScheduledSourceNode", "BaseAudioContext",
 ] }
 

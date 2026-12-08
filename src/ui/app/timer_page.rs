@@ -4,11 +4,11 @@ use egui::{Id, Rect, Vec2, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
-use crate::chameleon::{self, Backdrop};
-use crate::music;
-use crate::pomodoro::Phase;
-use crate::theme::{self, Palette};
-use crate::widgets::groove;
+use crate::ui::chameleon::{self, Backdrop};
+use crate::domain::music;
+use crate::domain::pomodoro::Phase;
+use crate::ui::theme::{self, Palette};
+use crate::ui::widgets::groove;
 
 /// Size the Mosaic layout's tiles aim for, the space between them and their rounding.
 const TILE: f32 = 26.0;

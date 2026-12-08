@@ -7,7 +7,7 @@ use egui::{
     Align2, Color32, FontId, Mesh, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2, pos2, vec2,
 };
 
-use crate::music::{self, Album};
+use crate::domain::music::{self, Album};
 
 /// Big clock text. Every digit gets the same cell width so the text doesn't wobble as it counts.
 pub fn clock(ui: &mut egui::Ui, text: &str, font: &FontId, color: Color32) -> Rect {
@@ -291,7 +291,7 @@ pub fn vinyl(
     r: f32,
     angle: f32,
     cover_url: &str,
-    p: crate::theme::Palette,
+    p: crate::ui::theme::Palette,
     strength: f32,
 ) -> Shape {
     let disc = p.disc.gamma_multiply(strength);

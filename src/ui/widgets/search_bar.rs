@@ -11,7 +11,7 @@ pub fn search_bar(ui: &mut egui::Ui, query: &mut String, hint: &str, focus: bool
     let response = ui.add(
         egui::TextEdit::singleline(query)
             .hint_text(hint)
-            .font(crate::theme::body(22.0))
+            .font(crate::ui::theme::body(22.0))
             .frame(false)
             .desired_width(f32::INFINITY),
     );

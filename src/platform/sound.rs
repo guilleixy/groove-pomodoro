@@ -7,7 +7,7 @@
 
 use std::f32::consts::TAU;
 
-use crate::pomodoro::Phase;
+use crate::domain::pomodoro::Phase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chime {

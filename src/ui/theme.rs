@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
 
-use crate::chameleon::{contrast, luminance, mix};
-use crate::pomodoro::Phase;
+use crate::ui::chameleon::{contrast, luminance, mix};
+use crate::domain::pomodoro::Phase;
 
 /// The contrast text needs on its background (WCAG AA for normal text).
 pub const READABLE: f32 = 4.5;
@@ -244,15 +244,15 @@ pub fn install_fonts(ctx: &egui::Context) {
     let files: [(&str, &'static [u8]); 3] = [
         (
             "outfit",
-            include_bytes!("../assets/fonts/Outfit-Regular.ttf"),
+            include_bytes!("../../assets/fonts/Outfit-Regular.ttf"),
         ),
         (
             OUTFIT_MEDIUM,
-            include_bytes!("../assets/fonts/Outfit-Medium.ttf"),
+            include_bytes!("../../assets/fonts/Outfit-Medium.ttf"),
         ),
         (
             KRONA,
-            include_bytes!("../assets/fonts/KronaOne-Regular.ttf"),
+            include_bytes!("../../assets/fonts/KronaOne-Regular.ttf"),
         ),
     ];
     for (name, bytes) in files {

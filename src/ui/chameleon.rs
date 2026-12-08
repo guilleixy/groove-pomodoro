@@ -18,9 +18,9 @@ use std::sync::mpsc::channel;
 
 use egui::Color32;
 
-use crate::music::Pending;
-use crate::pomodoro::Phase;
-use crate::theme::{Palette, READABLE, Scheme};
+use crate::domain::music::Pending;
+use crate::domain::pomodoro::Phase;
+use crate::ui::theme::{Palette, READABLE, Scheme};
 
 /// The cover is analyzed at this size (pixels per side).
 pub const SAMPLE: u32 = 48;

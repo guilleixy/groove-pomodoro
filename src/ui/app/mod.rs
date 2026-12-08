@@ -8,13 +8,13 @@ mod timer_page;
 
 use std::time::Duration;
 
-use crate::chameleon::{self, Backdrop, CoverColors};
-use crate::music::{Album, AlbumSummary, Pending};
-use crate::player::{self, Link, Playing};
-use crate::pomodoro::{Phase, Pomodoro};
-use crate::prefs::Prefs;
-use crate::theme::{self, Palette};
-use crate::tray::{Tray, TrayView};
+use crate::ui::chameleon::{self, Backdrop, CoverColors};
+use crate::domain::music::{Album, AlbumSummary, Pending};
+use crate::platform::player::{self, Link, Playing};
+use crate::domain::pomodoro::{Phase, Pomodoro};
+use crate::ui::prefs::Prefs;
+use crate::ui::theme::{self, Palette};
+use crate::platform::tray::{Tray, TrayView};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
@@ -331,7 +331,7 @@ impl eframe::App for GrooveApp {
         self.pomodoro.set_album_blocks(blocks);
 
         if let Some(finished) = self.pomodoro.tick(ctx.input(|i| i.time)) {
-            self.prefs.play(crate::sound::Chime::after(finished));
+            self.prefs.play(crate::platform::sound::Chime::after(finished));
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                 egui::UserAttentionType::Informational,
             ));
