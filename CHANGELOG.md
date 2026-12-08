@@ -6,6 +6,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- Mosaic and Cover: while focusing (the album plays), the colors over the cover follow its tone, so a dark cover stays dark. In breaks they take the opposite tone, which sets the break apart. Before, a dark cover could turn light while focusing and dark in breaks.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

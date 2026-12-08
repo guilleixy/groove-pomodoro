@@ -159,7 +159,8 @@ impl GrooveApp {
         ) {
             let base = self.base_palette();
             if self.cover.backdrop.map(|(p, b, _, _)| (p, b)) != Some((base, backdrop)) {
-                let (palette, strength) = colors.backdrop(base, backdrop);
+                let phase = self.pomodoro.phase();
+                let (palette, strength) = colors.backdrop(base, backdrop, phase);
                 self.cover.backdrop = Some((base, backdrop, palette, strength));
             }
         }

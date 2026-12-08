@@ -19,6 +19,7 @@ use std::sync::mpsc::channel;
 use egui::Color32;
 
 use crate::music::Pending;
+use crate::pomodoro::Phase;
 use crate::theme::{Palette, Scheme};
 
 /// The cover is analyzed at this size (pixels per side).
@@ -84,8 +85,11 @@ impl CoverColors {
     /// The colors to draw over the backdrop, and how strongly it shows through their background
     /// (from 0 to 1): as much as it can with the text still reading well on every tile of the
     /// mosaic, or on nearly every pixel of the cover. Besides `p`'s own background, it tries a
-    /// dark and a light one of the same hue, and keeps whichever lets the cover show the most.
-    pub fn backdrop(&self, p: Palette, backdrop: Backdrop) -> (Palette, f32) {
+    /// dark and a light one of the same hue. While focusing (the album plays) it keeps the one
+    /// that looks most like the cover: a dark one on a dark cover. In a break it keeps the
+    /// opposite tone, which sets the break apart, and of those the one that lets the cover
+    /// show the most.
+    pub fn backdrop(&self, p: Palette, backdrop: Backdrop, phase: Phase) -> (Palette, f32) {
         let (colors, max, share) = match backdrop {
             Backdrop::Mosaic => (&self.swatches, 0.9, 1.0),
             Backdrop::Cover => (&self.detail, 0.85, 0.99),
@@ -124,10 +128,27 @@ impl CoverColors {
             (readable_pair(bg.with_l(0.17), light_ink), 0.0),
             (readable_pair(bg.with_l(0.93), dark_ink), 0.0),
         ];
-        let ((bg, ink), strength) = candidates
+        let cover: Vec<Lab> = self.detail.iter().map(|&c| Lab::from(c)).collect();
+        let cover_l = cover.iter().map(|c| c.l).sum::<f32>() / cover.len().max(1) as f32;
+        // How different the cover looks through `bg` at `strength`: on average, how far its
+        // pixels move.
+        let unlike = |bg: Color32, strength: f32| {
+            let bg = Lab::from(bg);
+            (1.0 - strength) * cover.iter().map(|c| c.distance(bg)).sum::<f32>()
+                / cover.len().max(1) as f32
+        };
+        let scored = candidates
             .into_iter()
-            .map(|((bg, ink), bonus)| ((bg, ink), strongest(bg, ink), bonus))
-            .max_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)))
+            .map(|((bg, ink), bonus)| ((bg, ink), strongest(bg, ink), bonus));
+        let chosen = if phase == Phase::Work {
+            scored.min_by(|a, b| unlike(a.0.0, a.1).total_cmp(&unlike(b.0.0, b.1)))
+        } else {
+            let dark_cover = cover_l < 0.5;
+            scored
+                .filter(|((bg, _), _, _)| (Lab::from(*bg).l < 0.5) != dark_cover)
+                .max_by(|a, b| (a.1 + a.2).total_cmp(&(b.1 + b.2)))
+        };
+        let ((bg, ink), strength) = chosen
             .map(|(pair, strength, _)| (pair, strength))
             .unwrap_or(((p.bg, p.ink), 0.0));
         let palette = Palette {
@@ -703,9 +724,14 @@ mod tests {
                 [10, 10, 10]
             }
         });
-        let p = Palette::from_scheme(&colors.scheme, crate::pomodoro::Phase::Work);
-        for backdrop in [Backdrop::Mosaic, Backdrop::Cover] {
-            let (p, strength) = colors.backdrop(p, backdrop);
+        for (phase, backdrop) in [
+            (Phase::Work, Backdrop::Mosaic),
+            (Phase::Work, Backdrop::Cover),
+            (Phase::ShortBreak, Backdrop::Mosaic),
+            (Phase::LongBreak, Backdrop::Cover),
+        ] {
+            let p = Palette::from_scheme(&colors.scheme, phase);
+            let (p, strength) = colors.backdrop(p, backdrop, phase);
             assert!(contrast(p.ink, p.bg) >= READABLE);
             assert!(strength > 0.0, "the cover shows");
             let unreadable = colors
@@ -718,9 +744,52 @@ mod tests {
                 "{unreadable} unreadable pixels"
             );
         }
-        let (p, strength) = colors.backdrop(p, Backdrop::Mosaic);
+        let p = Palette::from_scheme(&colors.scheme, Phase::Work);
+        let (p, strength) = colors.backdrop(p, Backdrop::Mosaic, Phase::Work);
         for c in &colors.swatches {
             assert!(contrast(p.ink, mix(p.bg, *c, strength)) >= READABLE);
+        }
+    }
+
+    #[test]
+    fn focus_looks_like_the_cover_and_breaks_stand_apart() {
+        // A dark cover with a little light lettering, and its negative.
+        let dark = cover(|x, y| {
+            if y < 0.1 && x > 0.2 && x < 0.8 {
+                [235, 230, 220]
+            } else if x > 0.5 && y > 0.5 {
+                [60, 20, 30]
+            } else {
+                [15, 15, 20]
+            }
+        });
+        let light = cover(|x, y| {
+            if y < 0.1 && x > 0.2 && x < 0.8 {
+                [20, 25, 35]
+            } else if x > 0.5 && y > 0.5 {
+                [220, 200, 170]
+            } else {
+                [240, 238, 232]
+            }
+        });
+        for (name, colors, dark_cover) in [("dark", &dark, true), ("light", &light, false)] {
+            for backdrop in [Backdrop::Mosaic, Backdrop::Cover] {
+                for phase in [Phase::Work, Phase::ShortBreak, Phase::LongBreak] {
+                    let p = Palette::from_scheme(&colors.scheme, phase);
+                    let (p, _) = colors.backdrop(p, backdrop, phase);
+                    let dark_bg = Lab::from(p.bg).l < 0.5;
+                    let expected = if phase == Phase::Work {
+                        dark_cover
+                    } else {
+                        !dark_cover
+                    };
+                    assert_eq!(
+                        dark_bg, expected,
+                        "{name} cover, {phase:?}: background {:?}",
+                        p.bg
+                    );
+                }
+            }
         }
     }
 
