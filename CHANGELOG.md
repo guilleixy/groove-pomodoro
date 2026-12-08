@@ -6,6 +6,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - Sync with the music player (Spotify, TIDAL, Apple Music, a browser…), both ways, through the system's media controls: the focus timer plays and pauses the music, breaks pause it, and picking a song takes the player to it; playing, pausing, changing songs or seeking in the player moves the timer. On by default, in Settings → Music player. On macOS it works with Spotify and Music only.
@@ -56,7 +58,8 @@ First public version.
 - App icon.
 - Release builds for Windows, Linux and a universal macOS app (Apple Silicon and Intel).
 
-[Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/guilleixy/groove-pomodoro/releases/tag/v0.1.0
