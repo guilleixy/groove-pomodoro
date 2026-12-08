@@ -15,6 +15,12 @@
 - **Follow the groove.** See the song that should be playing, its progress, and the whole album as a bar with a segment per song. Click a song to jump to it.
 - **In sync with your player.** The timer and the music player you're using (Spotify, TIDAL, Apple Music, YouTube Music in the browser…) move together, both ways: start or pause the focus and the music starts or pauses, breaks pause it, and clicking a song takes the player there. Pause the music, skip a song or scrub it in the player, and the timer follows. It goes through the system's media controls, so there's no account to connect. "Open in…" finds the album in your service. On macOS only Spotify and Music can be synced (macOS doesn't let apps control other players).
 - **Spinning record.** The album cover turns as a vinyl record behind the clock while you focus (or pick the minimal layout).
+- **Dressed like the album.** Three layouts take their colors from the album cover, picking out its own contrasting colors for focus, breaks and text (and making up any it lacks):
+  - **Chameleon:** the whole theme, with the record.
+  - **Mosaic:** the cover as flat tiles of its own colors behind the clock.
+  - **Cover:** the cover itself behind the clock.
+
+  The text always keeps enough contrast to read, and colors fade smoothly when the album or the phase changes.
 - **Classic pomodoro too.** Configurable focus, short and long breaks, rounds, and auto-start. Without an album it works as a regular pomodoro timer.
 - **Timer outside the window.** In the macOS menu bar, or as an icon with the minutes left in the Windows notification area.
 - **Themes and languages.** Six color themes (Sunset, Ocean, Forest, Bubblegum, Night, Mono), English and Spanish.
@@ -77,6 +83,7 @@ src/
 │   └── settings_page.rs
 ├── pomodoro.rs        Timer state machine (phases, rounds, album blocks)
 ├── music.rs           Deezer API client and album splitting
+├── chameleon.rs       Colors from the album cover (Chameleon, Mosaic and Cover layouts)
 ├── player/            Sync with the music player (Windows SMTC, Linux MPRIS, macOS scripts)
 ├── prefs.rs           Saved preferences (language, theme, layout…)
 ├── theme.rs           Fonts and color themes

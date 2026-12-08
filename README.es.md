@@ -15,6 +15,12 @@
 - **Sigue el groove.** Ves la canción que toca, su progreso y el álbum entero como una barra con un trozo por canción. Clica una canción para saltar a ella.
 - **Sincronizado con tu reproductor.** El temporizador y el reproductor que uses (Spotify, TIDAL, Apple Music, YouTube Music en el navegador…) van a la par, en los dos sentidos: empieza o pausa el enfoque y la música empieza o se pausa, las pausas la paran y clicar una canción lleva el reproductor a ella. Pausa la música, salta una canción o muévete por ella en el reproductor y el temporizador la sigue. Va por los controles multimedia del sistema, así que no hay que conectar ninguna cuenta. «Abrir en…» busca el álbum en tu servicio. En macOS solo se pueden sincronizar Spotify y Música (macOS no deja a las apps controlar otros reproductores).
 - **Vinilo que gira.** La portada gira como un disco detrás del reloj mientras te concentras (o elige el diseño minimalista).
+- **Vestida como el álbum.** Tres diseños toman los colores de la portada, eligiendo sus propios colores en contraste para el enfoque, las pausas y el texto (e inventando los que le falten):
+  - **Camaleón:** el tema entero, con el vinilo.
+  - **Mosaico:** la portada como baldosas planas de sus colores detrás del reloj.
+  - **Portada:** la portada tal cual detrás del reloj.
+
+  El texto siempre mantiene contraste suficiente para leerse, y los colores cambian con una transición suave al cambiar de álbum o de fase.
 - **También pomodoro clásico.** Enfoque, pausas corta y larga, rondas y encadenar fases configurables. Sin álbum funciona como un pomodoro normal.
 - **El contador fuera de la ventana.** En la barra de menús de macOS, o como icono con los minutos en la bandeja de Windows.
 - **Temas e idiomas.** Seis temas de color (Atardecer, Océano, Bosque, Chicle, Noche, Mono), español e inglés.
