@@ -22,8 +22,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Player sync with playlists matches songs by title and artist, since a playlist's songs come from many albums.
 - Player sync follows the player that plays the chosen album, even when another one (a video in the browser) is the system's current player or is playing too. Commands go to that player.
 
-- Sunset and Bubblegum: the focus color is deeper and its text lighter, so the clock and the text pass WCAG AA contrast (before, 2.4:1 and 3.3:1). Every theme now does, in every phase.
-
 ### Fixed
 
 - Mosaic and Cover: the buttons, fields and selected options in the settings and album screens were filled in nearly the same color as their text, which made them unreadable. Fills now always leave the text readable (WCAG AA), and faded text never drops below that contrast.
