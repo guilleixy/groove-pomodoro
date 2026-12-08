@@ -15,6 +15,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Mosaic and Cover: while focusing (the album plays), the colors over the cover follow its tone, so a dark cover stays dark. In breaks they take the opposite tone, which sets the break apart. Before, a dark cover could turn light while focusing and dark in breaks.
 - The settings fit narrow windows: below a certain width each label goes above its options, and the options wrap instead of overlapping.
 - The window can be made smaller (down to 220×190). In a very short window the timer shows only the clock and its controls, and a header title that doesn't fit is cut short.
+- Player sync reacts at once on Windows and Linux: players report their changes (play, pause, song, position) and the app no longer waits for its next check. On macOS it still checks every second.
+- Player sync follows the player that plays the chosen album, even when another one (a video in the browser) is the system's current player or is playing too. Commands go to that player.
+
+### Fixed
+
+- Mosaic and Cover: the buttons, fields and selected options in the settings and album screens were filled in nearly the same color as their text, which made them unreadable. Fills now always leave the text readable (WCAG AA), and faded text never drops below that contrast.
+
+### Added
+
+- A chime when each phase ends: a bright one when focus is over and a calm one when the break is. Five sounds to pick from in Settings → Tone (Bell, Bowl, Marimba, Glass and Retro); picking one plays it. The chimes are synthesized by the app, so no audio files are bundled. They can be turned off, and their volume set, in Settings → Sound. Building on Linux now needs `libasound2-dev`.
+
+### Changed
+
+- Mosaic and Cover: while focusing (the album plays), the colors over the cover follow its tone, so a dark cover stays dark. In breaks they take the opposite tone, which sets the break apart. Before, a dark cover could turn light while focusing and dark in breaks.
+- The settings fit narrow windows: below a certain width each label goes above its options, and the options wrap instead of overlapping.
+- The window can be made smaller (down to 220×190). In a very short window the timer shows only the clock and its controls, and a header title that doesn't fit is cut short.
 
 ### Fixed
 

@@ -30,8 +30,8 @@ const MAX_PRESSES: u32 = 40;
 pub struct Sync {
     /// The app as it was after the last update.
     last_app: Option<AppView>,
-    /// The player as it was in the last update: playing, song.
-    last_player: Option<(bool, String)>,
+    /// The player as it was in the last update: which one, playing, song.
+    last_player: Option<(String, bool, String)>,
     /// Don't believe the player before this time.
     quiet_until: f64,
     /// Taking the player to a song of the album.
@@ -113,7 +113,7 @@ impl Sync {
         self.navigate(now, player, current, &mut commands);
         self.follow_player(now, pomo, album, player, current);
 
-        self.last_player = Some((player.playing, player.title.clone()));
+        self.last_player = Some((player.id.clone(), player.playing, player.title.clone()));
         self.last_app = Some(AppView::of(pomo, album, now));
         commands
     }
@@ -232,7 +232,12 @@ impl Sync {
         if self.nav.is_some() || now < self.quiet_until || pomo.phase() != Phase::Work {
             return;
         }
-        let Some((was_playing, was_title)) = &self.last_player else {
+        // Following another player now isn't something the user did in it.
+        let Some((_, was_playing, was_title)) = self
+            .last_player
+            .as_ref()
+            .filter(|(id, ..)| *id == player.id)
+        else {
             return;
         };
         if *was_playing != player.playing && pomo.is_running() != player.playing {
@@ -253,6 +258,28 @@ impl Sync {
             }
         }
     }
+}
+
+/// The player to follow among `players`: one playing a song of `album`, then one that's
+/// playing, then the one followed `last`, then the system's current one (the first).
+pub fn choose<'a>(
+    players: &'a [Playing],
+    album: Option<&Album>,
+    last: Option<&str>,
+) -> Option<&'a Playing> {
+    players
+        .iter()
+        .enumerate()
+        .max_by_key(|&(i, p)| {
+            let ours = album.is_some_and(|a| track_index(a, p, None).is_some());
+            (
+                ours,
+                p.playing,
+                last == Some(p.id.as_str()),
+                std::cmp::Reverse(i),
+            )
+        })
+        .map(|(_, p)| p)
 }
 
 /// The song of `album` that the player is playing, if it's one of them. Titles are compared
@@ -332,6 +359,7 @@ mod tests {
 
     fn playing(title: &str, playing: bool, position: f64) -> Playing {
         Playing {
+            id: "Spotify.exe".to_owned(),
             app: "Spotify".to_owned(),
             title: title.to_owned(),
             album: "Rubber Soul".to_owned(),
@@ -463,6 +491,66 @@ mod tests {
             pomo.album_position(),
             Some(205.0),
             "the timer stays where it was sent"
+        );
+    }
+
+    #[test]
+    fn follows_the_player_of_the_album() {
+        let (_, album, _) = setup();
+        let video = Playing {
+            id: "chrome.exe".to_owned(),
+            title: "Some video".to_owned(),
+            playing: true,
+            ..Playing::default()
+        };
+        let paused_album = playing("Norwegian Wood", false, 0.0);
+        let players = [video.clone(), paused_album.clone()];
+        assert_eq!(
+            choose(&players, Some(&album), None).map(|p| p.id.as_str()),
+            Some("Spotify.exe"),
+            "the album wins over another player that plays"
+        );
+        assert_eq!(
+            choose(&players, None, None).map(|p| p.id.as_str()),
+            Some("chrome.exe"),
+            "without an album, the one playing"
+        );
+        let both_paused = [
+            Playing {
+                playing: false,
+                ..video
+            },
+            playing("Yesterday", false, 0.0),
+        ];
+        assert_eq!(
+            choose(&both_paused, Some(&album), Some("Spotify.exe")).map(|p| p.id.as_str()),
+            Some("Spotify.exe"),
+            "else the one followed before"
+        );
+        assert_eq!(
+            choose(&both_paused, Some(&album), None).map(|p| p.id.as_str()),
+            Some("chrome.exe"),
+            "else the system's current one"
+        );
+    }
+
+    #[test]
+    fn switching_players_is_not_a_play_or_pause() {
+        let (mut pomo, album, mut sync) = setup();
+        sync.update(
+            0.0,
+            &mut pomo,
+            Some(&album),
+            Some(&playing("Drive My Car", false, 0.0)),
+        );
+        let other = Playing {
+            id: "TIDAL.exe".to_owned(),
+            ..playing("Drive My Car", true, 0.0)
+        };
+        sync.update(1.0, &mut pomo, Some(&album), Some(&other));
+        assert!(
+            !pomo.is_running(),
+            "another player playing doesn't start the focus"
         );
     }
 

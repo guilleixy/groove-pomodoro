@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use zbus::blocking::{Connection, Proxy, fdo::DBusProxy, proxy::Builder};
+use zbus::MatchRule;
+use zbus::blocking::{Connection, MessageIterator, Proxy, fdo::DBusProxy, proxy::Builder};
 use zbus::proxy::CacheProperties;
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
-use super::{Command, Playing, app_name};
+use super::{Command, Playing, Wake, app_name};
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -17,24 +18,24 @@ const MICROS: f64 = 1_000_000.0;
 
 pub struct Backend {
     bus: Option<Connection>,
-    /// The bus name of the player we're following.
-    current: Option<String>,
-    /// Its song's id, needed to set the position.
-    track_id: Option<String>,
+    /// Each player's song id (by bus name), needed to set the position.
+    track_ids: HashMap<String, String>,
 }
 
 impl Backend {
-    pub const POLL: Duration = Duration::from_millis(500);
+    /// Players tell us when they change: this is only a fallback (and to keep reading the
+    /// position of a player that doesn't report it often).
+    pub const POLL: Duration = Duration::from_millis(1000);
 
-    pub fn new() -> Self {
+    pub fn new(wake: Wake) -> Self {
         let bus = Connection::session();
-        if let Err(err) = &bus {
-            log::warn!("No D-Bus session bus: {err}");
+        match &bus {
+            Ok(bus) => listen(bus.clone(), wake),
+            Err(err) => log::warn!("No D-Bus session bus: {err}"),
         }
         Self {
             bus: bus.ok(),
-            current: None,
-            track_id: None,
+            track_ids: HashMap::new(),
         }
     }
 
@@ -52,8 +53,8 @@ impl Backend {
             .ok()
     }
 
-    /// The players open right now.
-    fn players(&self) -> Vec<String> {
+    /// The bus names of the players open right now.
+    fn names(&self) -> Vec<String> {
         let names = self
             .bus
             .as_ref()
@@ -68,27 +69,27 @@ impl Backend {
             .collect()
     }
 
-    pub fn read(&mut self) -> Option<Playing> {
-        // The one playing, or else the one we followed before, or else any paused one.
-        let mut best: Option<(u8, String, Proxy<'static>)> = None;
-        for name in self.players() {
-            let Some(proxy) = self.proxy(&name) else {
-                continue;
-            };
-            let status: String = proxy.get_property("PlaybackStatus").unwrap_or_default();
-            let rank = match status.as_str() {
-                "Playing" => 3,
-                _ if self.current.as_deref() == Some(name.as_str()) => 2,
-                "Paused" => 1,
-                _ => continue,
-            };
-            if best.as_ref().is_none_or(|(r, ..)| rank > *r) {
-                best = Some((rank, name, proxy));
+    /// Every open player that has something loaded.
+    pub fn read(&mut self) -> Vec<Playing> {
+        self.track_ids.clear();
+        let mut players = Vec::new();
+        for name in self.names() {
+            if let Some((playing, track_id)) = self.read_one(&name) {
+                if let Some(id) = track_id {
+                    self.track_ids.insert(name, id);
+                }
+                players.push(playing);
             }
         }
-        let (_, name, proxy) = best?;
+        players
+    }
 
+    fn read_one(&self, name: &str) -> Option<(Playing, Option<String>)> {
+        let proxy = self.proxy(name)?;
         let status: String = proxy.get_property("PlaybackStatus").ok()?;
+        if status == "Stopped" {
+            return None;
+        }
         let meta: HashMap<String, OwnedValue> = proxy.get_property("Metadata").ok()?;
         let text = |key: &str| meta.get(key).and_then(|v| text(v)).unwrap_or_default();
         let duration = meta
@@ -100,22 +101,22 @@ impl Backend {
             .get_property::<i64>("Position")
             .ok()
             .map(|p| p as f64 / MICROS);
-
-        self.track_id = Some(text("mpris:trackid")).filter(|id| !id.is_empty());
-        self.current = Some(name.clone());
-        Some(Playing {
-            app: app_name(&name),
+        let track_id = Some(text("mpris:trackid")).filter(|id| !id.is_empty());
+        let playing = Playing {
+            id: name.to_owned(),
+            app: app_name(name),
             title: text("xesam:title"),
             artist: text("xesam:artist"),
             album: text("xesam:album"),
             playing: status == "Playing",
             position: duration.and(position),
             duration,
-        })
+        };
+        Some((playing, track_id))
     }
 
-    pub fn send(&self, command: Command) {
-        let Some(proxy) = self.current.as_deref().and_then(|name| self.proxy(name)) else {
+    pub fn send(&self, id: &str, command: Command) {
+        let Some(proxy) = self.proxy(id) else {
             return;
         };
         let result = match command {
@@ -126,9 +127,9 @@ impl Backend {
             Command::Seek(secs) => {
                 let micros = (secs * MICROS) as i64;
                 match self
-                    .track_id
-                    .as_deref()
-                    .and_then(|id| ObjectPath::try_from(id).ok())
+                    .track_ids
+                    .get(id)
+                    .and_then(|track| ObjectPath::try_from(track.as_str()).ok())
                 {
                     Some(track) => proxy.call_method("SetPosition", &(track, micros)),
                     // Without a song id, move by the difference instead.
@@ -142,6 +143,35 @@ impl Backend {
         if let Err(err) = result {
             log::warn!("The player didn't take {command:?}: {err}");
         }
+    }
+}
+
+/// Wakes the sync thread up whenever a player says something changed (its properties, or a
+/// seek), from a thread of its own that ends once nobody listens anymore.
+fn listen(bus: Connection, wake: Wake) {
+    let rule = MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .path(PATH)
+        .map(zbus::match_rule::Builder::build);
+    let messages = rule.and_then(|rule| MessageIterator::for_match_rule(rule, &bus, Some(64)));
+    let messages = match messages {
+        Ok(messages) => messages,
+        Err(err) => {
+            log::warn!("Can't listen to the players' changes: {err}");
+            return;
+        }
+    };
+    let spawned = std::thread::Builder::new()
+        .name("player events".to_owned())
+        .spawn(move || {
+            for _ in messages {
+                if !wake() {
+                    return;
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        log::warn!("Can't listen to the players' changes: {err}");
     }
 }
 

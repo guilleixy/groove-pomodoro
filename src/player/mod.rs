@@ -8,8 +8,10 @@
 //!   its *Now Playing* anymore, so other players can't be synced there.
 //! - **Web:** nothing (a page can't see other apps).
 //!
-//! A background thread asks the player what's playing a few times a second and sends it our
-//! commands. [`Sync`] decides what to do with that each frame.
+//! A background thread reads every open player and sends them our commands. It reads them
+//! as soon as one says something changed (Windows and Linux players tell, through events),
+//! and a few times a second anyway. Each frame, [`choose`] picks the player to follow (the
+//! one playing our album, if any) and [`Sync`] decides what to do with it.
 
 mod sync;
 
@@ -27,7 +29,7 @@ use mpris::Backend;
 #[cfg(target_os = "windows")]
 use smtc::Backend;
 
-pub use sync::Sync;
+pub use sync::{Sync, choose};
 
 /// Whether this platform can sync with a player at all.
 pub const SUPPORTED: bool = cfg!(any(
@@ -50,6 +52,8 @@ pub enum Command {
 /// What the player is doing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Playing {
+    /// Which player it is, to send it commands (unique among the open players).
+    pub id: String,
     /// The player, as shown to the user ("Spotify").
     pub app: String,
     pub title: String,
@@ -108,15 +112,22 @@ impl Link {
         Self(native::Native::start(ctx))
     }
 
-    /// What's playing right now, or `None` if no player is open.
-    pub fn now(&self) -> Option<Playing> {
-        self.0.now()
+    /// Every open player, with what it's playing right now. The one the system considers
+    /// current (the one the media keys control) comes first.
+    pub fn players(&self) -> Vec<Playing> {
+        self.0.players()
     }
 
-    pub fn send(&self, command: Command) {
-        self.0.send(command);
+    /// Send `command` to the player with this [`Playing::id`].
+    pub fn send(&self, id: &str, command: Command) {
+        self.0.send(id, command);
     }
 }
+
+/// Tells the background thread that a player changed, so it reads them right away. Returns
+/// false once nobody listens anymore (the [`Link`] was dropped).
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+type Wake = std::sync::Arc<dyn Fn() -> bool + Send + std::marker::Sync>;
 
 /// No player to talk to on this platform.
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -131,11 +142,11 @@ mod native {
             Self
         }
 
-        pub fn now(&self) -> Option<Playing> {
-            None
+        pub fn players(&self) -> Vec<Playing> {
+            Vec::new()
         }
 
-        pub fn send(&self, _command: Command) {}
+        pub fn send(&self, _id: &str, _command: Command) {}
     }
 }
 
@@ -145,62 +156,92 @@ mod native {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{Backend, Command, Playing};
+    use super::{Backend, Command, Playing, Wake};
 
-    /// What the player said, and when.
-    type Shared = Arc<Mutex<Option<(Playing, Instant)>>>;
+    /// What the players said, and when.
+    type Shared = Arc<Mutex<(Vec<Playing>, Instant)>>;
+
+    /// A message for the background thread.
+    enum Msg {
+        /// Send a command to the player with this id.
+        Command(String, Command),
+        /// A player changed: read them now.
+        Wake,
+        Stop,
+    }
 
     pub struct Native {
         shared: Shared,
-        commands: Sender<Command>,
+        tx: Sender<Msg>,
     }
 
     impl Native {
         pub fn start(ctx: &egui::Context) -> Self {
-            let shared = Shared::default();
-            let (commands, rx) = channel();
+            let shared = Arc::new(Mutex::new((Vec::new(), Instant::now())));
+            let (tx, rx) = channel();
+            let wake_tx = Mutex::new(tx.clone());
+            let wake: Wake =
+                Arc::new(move || wake_tx.lock().is_ok_and(|tx| tx.send(Msg::Wake).is_ok()));
             let (thread_shared, ctx) = (Arc::clone(&shared), ctx.clone());
             let spawned = std::thread::Builder::new()
                 .name("player sync".to_owned())
-                .spawn(move || run(&rx, &thread_shared, &ctx));
+                .spawn(move || run(&rx, &thread_shared, &ctx, wake));
             if let Err(err) = spawned {
                 log::warn!("Can't start the player sync: {err}");
             }
-            Self { shared, commands }
+            Self { shared, tx }
         }
 
-        /// What's playing, with the position moved on to now.
-        pub fn now(&self) -> Option<Playing> {
-            let (mut playing, read_at) = self.shared.lock().ok()?.clone()?;
-            if playing.playing {
-                let elapsed = read_at.elapsed().as_secs_f64();
-                playing.position = playing.position.map(|p| {
-                    let p = p + elapsed;
-                    playing.duration.map_or(p, |d| p.min(d))
-                });
-            }
-            Some(playing)
+        /// Every player, with the positions moved on to now.
+        pub fn players(&self) -> Vec<Playing> {
+            let Ok(shared) = self.shared.lock() else {
+                return Vec::new();
+            };
+            let (players, read_at) = &*shared;
+            let elapsed = read_at.elapsed().as_secs_f64();
+            players
+                .iter()
+                .cloned()
+                .map(|mut p| {
+                    if p.playing {
+                        p.position = p.position.map(|pos| {
+                            let pos = pos + elapsed;
+                            p.duration.map_or(pos, |d| pos.min(d))
+                        });
+                    }
+                    p
+                })
+                .collect()
         }
 
-        pub fn send(&self, command: Command) {
-            self.commands.send(command).ok();
+        pub fn send(&self, id: &str, command: Command) {
+            self.tx.send(Msg::Command(id.to_owned(), command)).ok();
         }
     }
 
-    /// The background thread: polls the player until the [`Native`] is dropped.
-    fn run(commands: &Receiver<Command>, shared: &Shared, ctx: &egui::Context) {
-        let mut backend = Backend::new();
-        let mut last: Option<Playing> = None;
+    impl Drop for Native {
+        fn drop(&mut self) {
+            self.tx.send(Msg::Stop).ok();
+        }
+    }
+
+    /// The background thread: reads the players until the [`Native`] is dropped.
+    fn run(rx: &Receiver<Msg>, shared: &Shared, ctx: &egui::Context, wake: Wake) {
+        let mut backend = Backend::new(wake);
+        let mut last: Vec<Playing> = Vec::new();
         loop {
-            match commands.recv_timeout(Backend::POLL) {
-                Ok(command) => {
-                    backend.send(command);
-                    // Send whatever else is queued, then give the player a moment to react
-                    // before reading it again.
-                    while let Ok(command) = commands.try_recv() {
-                        backend.send(command);
+            match rx.recv_timeout(Backend::POLL) {
+                Ok(first) => {
+                    let Some(sent) = handle(&backend, std::iter::once(first).chain(rx.try_iter()))
+                    else {
+                        return;
+                    };
+                    // After a command, give the player a moment to react before reading it.
+                    // Events come in bursts (the song, then its length…): wait for the rest.
+                    std::thread::sleep(Duration::from_millis(if sent { 150 } else { 40 }));
+                    if handle(&backend, rx.try_iter()).is_none() {
+                        return;
                     }
-                    std::thread::sleep(Duration::from_millis(150));
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -208,21 +249,36 @@ mod native {
 
             let now = backend.read();
             if let Ok(mut shared) = shared.lock() {
-                *shared = now.clone().map(|p| (p, Instant::now()));
+                *shared = (now.clone(), Instant::now());
             }
             // Wake the app up if something changed that it didn't see coming.
-            if changed(last.as_ref(), now.as_ref(), Backend::POLL) {
+            if changed(&last, &now, Backend::POLL) {
                 ctx.request_repaint();
             }
             last = now;
         }
     }
 
+    /// Carries out `messages`: whether any was a command, or `None` to stop.
+    fn handle(backend: &Backend, messages: impl Iterator<Item = Msg>) -> Option<bool> {
+        let mut sent = false;
+        for msg in messages {
+            match msg {
+                Msg::Command(id, command) => {
+                    backend.send(&id, command);
+                    sent = true;
+                }
+                Msg::Wake => {}
+                Msg::Stop => return None,
+            }
+        }
+        Some(sent)
+    }
+
     /// True unless `now` is just `before` a poll later.
-    fn changed(before: Option<&Playing>, now: Option<&Playing>, poll: Duration) -> bool {
-        match (before, now) {
-            (None, None) => false,
-            (Some(a), Some(b)) => {
+    fn changed(before: &[Playing], now: &[Playing], poll: Duration) -> bool {
+        before.len() != now.len()
+            || before.iter().zip(now).any(|(a, b)| {
                 let expected = a
                     .position
                     .map(|p| if a.playing { p + poll.as_secs_f64() } else { p });
@@ -230,10 +286,8 @@ mod native {
                     (Some(e), Some(p)) => (e - p).abs() > 1.5,
                     (e, p) => e.is_some() != p.is_some(),
                 };
-                a.app != b.app || a.title != b.title || a.playing != b.playing || jumped
-            }
-            _ => true,
-        }
+                a.id != b.id || a.title != b.title || a.playing != b.playing || jumped
+            })
     }
 }
 

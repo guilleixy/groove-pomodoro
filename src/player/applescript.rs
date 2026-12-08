@@ -7,7 +7,7 @@
 use std::process::Command as Process;
 use std::time::Duration;
 
-use super::{Command, Playing};
+use super::{Command, Playing, Wake};
 
 /// A player we can script.
 struct App {
@@ -33,48 +33,34 @@ const APPS: [App; 2] = [
     },
 ];
 
-pub struct Backend {
-    /// The app we read last, which gets our commands.
-    current: Option<&'static App>,
-}
+pub struct Backend;
 
 impl Backend {
-    /// Each read runs `osascript`, which isn't free: not too often.
+    /// Each read runs `osascript`, which isn't free: not too often. (These apps don't tell
+    /// other apps when they change, so there are no events to wait for instead.)
     pub const POLL: Duration = Duration::from_millis(1000);
 
-    pub fn new() -> Self {
-        Self { current: None }
+    pub fn new(_wake: Wake) -> Self {
+        Self
     }
 
-    pub fn read(&mut self) -> Option<Playing> {
-        // The one playing, or else the one we followed before, or else any paused one.
-        let mut best: Option<(u8, &'static App, Playing)> = None;
-        for app in &APPS {
+    /// Every open app that has a song loaded.
+    #[expect(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "same API as the other backends"
+    )]
+    pub fn read(&mut self) -> Vec<Playing> {
+        APPS.iter()
             // Only ask apps that are open: a `tell` would open them.
-            if !is_running(app.name) {
-                continue;
-            }
-            let Some(playing) = read_app(app) else {
-                continue;
-            };
-            let rank = if playing.playing {
-                3
-            } else if self.current.is_some_and(|c| c.name == app.name) {
-                2
-            } else {
-                1
-            };
-            if best.as_ref().is_none_or(|(r, ..)| rank > *r) {
-                best = Some((rank, app, playing));
-            }
-        }
-        let (_, app, playing) = best?;
-        self.current = Some(app);
-        Some(playing)
+            .filter(|app| is_running(app.name))
+            .filter_map(read_app)
+            .collect()
     }
 
-    pub fn send(&self, command: Command) {
-        let Some(app) = self.current else {
+    #[expect(clippy::unused_self, reason = "same API as the other backends")]
+    pub fn send(&self, id: &str, command: Command) {
+        let Some(app) = APPS.iter().find(|app| app.name == id) else {
             return;
         };
         let action = match command {
@@ -122,6 +108,7 @@ fn read_app(app: &App) -> Option<Playing> {
     let position = ms(next());
     let duration = ms(next()).filter(|&d| d > 0.0);
     Some(Playing {
+        id: app.name.to_owned(),
         app: app.display.to_owned(),
         title,
         artist,

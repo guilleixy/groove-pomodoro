@@ -270,15 +270,20 @@ impl GrooveApp {
             return;
         }
         let link = self.player.get_or_insert_with(|| Link::start(ctx));
-        self.playing = link.now();
+        let players = link.players();
+        let last = self.playing.as_ref().map(|p| p.id.as_str());
+        let chosen = player::choose(&players, self.album.as_ref(), last).cloned();
+        self.playing = chosen;
         let commands = self.sync.update(
             ctx.input(|i| i.time),
             &mut self.pomodoro,
             self.album.as_ref(),
             self.playing.as_ref(),
         );
-        for command in commands {
-            link.send(command);
+        if let Some(playing) = &self.playing {
+            for command in commands {
+                link.send(&playing.id, command);
+            }
         }
         if self.sync.is_busy() {
             ctx.request_repaint_after(Duration::from_millis(200));
