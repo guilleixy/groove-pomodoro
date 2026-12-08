@@ -50,6 +50,10 @@ winresource = "0.1"
 env_logger = "0.11.8"
 # Plays the chimes (see src/sound.rs):
 cpal = "0.18"
+# Logging in to Spotify (see src/spotify.rs): the PKCE challenge and its random verifier.
+base64 = "0.22"
+getrandom = "0.3"
+sha2 = "0.10"
 
 # Countdown in the macOS menu bar / Windows notification area (needs GTK on Linux, so not there):
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]

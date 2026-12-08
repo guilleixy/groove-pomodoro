@@ -2,13 +2,14 @@
 
 mod album_page;
 mod header;
+mod records;
 mod settings_page;
 mod timer_page;
 
 use std::time::Duration;
 
 use crate::chameleon::{self, Backdrop, CoverColors};
-use crate::music::{Album, AlbumSummary, Pending, Track};
+use crate::music::{Album, AlbumSummary, Pending};
 use crate::player::{self, Link, Playing};
 use crate::pomodoro::{Phase, Pomodoro};
 use crate::prefs::Prefs;
@@ -69,7 +70,9 @@ pub struct GrooveApp {
     #[serde(skip)]
     search_request: Option<Pending<Vec<AlbumSummary>>>,
     #[serde(skip)]
-    album_request: Option<(AlbumSummary, Pending<Vec<Track>>)>,
+    records: records::Records,
+    #[serde(skip)]
+    music_tab: album_page::Tab,
     #[serde(skip)]
     error: Option<String>,
     #[serde(skip)]
@@ -216,35 +219,14 @@ impl GrooveApp {
         self.focus_search = page == Page::Album;
     }
 
-    fn poll_requests(&mut self) {
+    fn poll_requests(&mut self, ctx: &egui::Context) {
+        self.poll_records(ctx);
         let t = self.prefs.lang.texts();
         if let Some(result) = self.search_request.as_ref().and_then(Pending::poll) {
             self.search_request = None;
             match result {
-                Ok(albums) => {
-                    self.error = albums.is_empty().then(|| t.no_results.to_owned());
-                    self.results = albums;
-                }
+                Ok(albums) => self.results = albums,
                 Err(err) => self.error = Some(format!("{} ({err})", t.connection_error)),
-            }
-        }
-
-        if let Some((info, pending)) = &self.album_request {
-            if let Some(result) = pending.poll() {
-                match result {
-                    Ok(tracks) if !tracks.is_empty() => {
-                        let album = Album {
-                            info: info.clone(),
-                            tracks,
-                        };
-                        self.album = Some(album);
-                        self.error = None;
-                        self.page = Page::Timer;
-                    }
-                    Ok(_) => self.error = Some(t.empty_album.to_owned()),
-                    Err(err) => self.error = Some(format!("{} ({err})", t.connection_error)),
-                }
-                self.album_request = None;
             }
         }
     }
@@ -339,7 +321,7 @@ impl eframe::App for GrooveApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_requests();
+        self.poll_requests(ctx);
         // Split the album into focus blocks; only changes anything when the album or the
         // focus length changed.
         let blocks = self

@@ -9,6 +9,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - A chime when each phase ends: a bright one when focus is over and a calm one when the break is. Five sounds to pick from in Settings → Tone (Bell, Bowl, Marimba, Glass and Retro); picking one plays it. The chimes are synthesized by the app, so no audio files are bundled. They can be turned off, and their volume set, in Settings → Sound. Building on Linux now needs `libasound2-dev`.
+- Spotify, in the desktop app: connect your account in Settings → Spotify (it needs Premium). The timer then plays any album or playlist on Spotify from the exact song and second, on whatever device is playing (phone, speaker, computer), in one step instead of pressing next and previous. Starting a focus block plays the record if something else is on. It works with albums and playlists from the search too: the app finds them on Spotify, and plays a playlist from elsewhere as a queue of its songs.
+- Playlists: the search finds public playlists as well as albums, and a pasted Deezer or Spotify link (album or playlist) opens that record. With Spotify connected, the new "Your Spotify" tab lists your playlists and saved albums.
+- "Playing" tab, in the music screen: shows what the player plays, and "Groove with this" makes that album or playlist the timer's record, picking up at the song and second the music is at (and starting the timer if the music plays). With Spotify connected it also shows what comes next in your queue.
 
 ### Changed
 
@@ -16,7 +19,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The settings fit narrow windows: below a certain width each label goes above its options, and the options wrap instead of overlapping.
 - The window can be made smaller (down to 220×190). In a very short window the timer shows only the clock and its controls, and a header title that doesn't fit is cut short.
 - Player sync reacts at once on Windows and Linux: players report their changes (play, pause, song, position) and the app no longer waits for its next check. On macOS it still checks every second.
+- Player sync with playlists matches songs by title and artist, since a playlist's songs come from many albums.
 - Player sync follows the player that plays the chosen album, even when another one (a video in the browser) is the system's current player or is playing too. Commands go to that player.
+
 
 ### Fixed
 

@@ -11,9 +11,11 @@
 
 ## Funciones
 
-- **Enfoque a la medida del álbum.** Busca cualquier álbum (con la API pública de Deezer) y el disco marca el ritmo: se reparte en bloques de más o menos tu duración de enfoque (un álbum de 50 min con 25 min de enfoque → 2 bloques), cortando al final de una canción para que una pausa nunca deje un tema a medias.
+- **Enfoque a la medida del álbum.** Busca cualquier álbum o playlist pública (con la API pública de Deezer), o pega un enlace de Deezer o Spotify, y el disco marca el ritmo: se reparte en bloques de más o menos tu duración de enfoque (un álbum de 50 min con 25 min de enfoque → 2 bloques), cortando al final de una canción para que una pausa nunca deje un tema a medias.
 - **Sigue el groove.** Ves la canción que toca, su progreso y el álbum entero como una barra con un trozo por canción. Clica una canción para saltar a ella.
 - **Sincronizado con tu reproductor.** El temporizador y el reproductor que uses (Spotify, TIDAL, Apple Music, YouTube Music en el navegador…) van a la par, en los dos sentidos: empieza o pausa el enfoque y la música empieza o se pausa, las pausas la paran y clicar una canción lleva el reproductor a ella. Pausa la música, salta una canción o muévete por ella en el reproductor y el temporizador la sigue. Va por los controles multimedia del sistema, así que no hay que conectar ninguna cuenta. «Abrir en…» busca el álbum en tu servicio. En macOS solo se pueden sincronizar Spotify y Música (macOS no deja a las apps controlar otros reproductores).
+- **Spotify, a fondo.** En la app de escritorio, conecta tu cuenta de Spotify Premium y el temporizador pone cualquier álbum o playlist en la canción y el segundo exactos, en cualquier dispositivo. Tus playlists y álbumes guardados aparecen al elegir música, y la pestaña «Sonando» muestra tu cola.
+- **Haz groove con lo que suena.** Un clic y el álbum o la playlist que suena pasa a ser el disco del temporizador, desde donde va la música.
 - **Vinilo que gira.** La portada gira como un disco detrás del reloj mientras te concentras (o elige el diseño minimalista).
 - **Vestida como el álbum.** Tres diseños toman los colores de la portada, eligiendo sus propios colores en contraste para el enfoque, las pausas y el texto (e inventando los que le falten):
   - **Camaleón:** el tema entero, con el vinilo.
@@ -52,6 +54,17 @@ cd groove-pomodoro
 cargo run --release
 ```
 
+### Spotify
+
+Para conectar Spotify hace falta el Client ID de una app de Spotify propia (la Web API de Spotify no tiene claves compartidas):
+
+1. Entra en <https://developer.spotify.com/dashboard> con una cuenta **Premium** y pulsa **Create app**.
+2. Añade `http://127.0.0.1:43117/callback` como **Redirect URI** (exactamente así: Spotify no acepta `localhost`), marca **Web API** y guarda.
+3. Copia el **Client ID**. Pégalo en la app (Ajustes → Spotify → Client ID) o compila la app con él: define la variable de entorno `GROOVE_SPOTIFY_CLIENT_ID` al compilar: `GROOVE_SPOTIFY_CLIENT_ID=<id> cargo build --release`.
+4. Mientras la app de Spotify esté en *Development mode*, solo pueden entrar las cuentas que añadas en su **User Management** (cinco como mucho).
+
+El Client ID no es secreto: el login usa PKCE, que no necesita client secret. Spotify solo funciona en la app de escritorio (el login pasa por una dirección local).
+
 ### Versión web
 
 Pruébala en el navegador en **<https://guilleixy.github.io/groove-pomodoro/>**, o en local con [Trunk](https://trunkrs.dev/): `trunk serve`.
@@ -64,7 +77,7 @@ La API de Deezer no admite peticiones normales desde otras webs (no envía cabec
 |---|---|
 | <kbd>Espacio</kbd> | Empezar / pausar |
 | <kbd>Esc</kbd> | Volver al reloj |
-| ♫ | Elegir álbum |
+| ♫ | Elegir álbum o playlist, o hacer groove con lo que suena |
 | ⚙ | Ajustes: duraciones, diseño, tema, idioma, contador en la barra |
 | ↺ / ⏭ | Reiniciar la fase / saltar a la siguiente |
 
@@ -80,14 +93,14 @@ Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee 
 
 ## Créditos
 
-- Datos de álbumes de la [API de Deezer](https://developers.deezer.com/). Este proyecto no está afiliado a Deezer.
+- Datos de álbumes de la [API de Deezer](https://developers.deezer.com/), y de la [Web API de Spotify](https://developer.spotify.com/documentation/web-api) si la conectas. Este proyecto no está afiliado a Deezer ni a Spotify.
 - Hecho con [egui y eframe](https://github.com/emilk/egui), a partir de [eframe_template](https://github.com/emilk/eframe_template).
 - Fuentes: [Krona One](https://fonts.google.com/specimen/Krona+One) de Sorkin Type y [Outfit](https://github.com/Outfitio/Outfit-Fonts) de The Outfit Project Authors, ambas con [SIL Open Font License](assets/fonts/).
 - Paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
 
 ## Privacidad
 
-Groove Pomodoro no recoge ningún dato. Las búsquedas de álbumes van a la API de Deezer, y lo que suena en tu reproductor solo se lee en tu ordenador. Ver [PRIVACY.md](PRIVACY.md) (en inglés).
+Groove Pomodoro no recoge ningún dato. Las búsquedas van a la API de Deezer, lo que suena en tu reproductor solo se lee en tu ordenador y, si conectas Spotify, sus llamadas van directas a Spotify. Ver [PRIVACY.md](PRIVACY.md) (en inglés).
 
 ## Licencia
 

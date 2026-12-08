@@ -2,7 +2,8 @@
 //!
 //! - **App → player.** Starting or pausing the focus timer plays or pauses the player, and
 //!   breaks pause it. When the album moves somewhere else (a song clicked, a phase skipped or
-//!   restarted), the player is taken to that song with next / previous, then to the second.
+//!   restarted), the player is taken to that song: directly if it's reached through an API
+//!   (Spotify), else with next / previous, then to the second.
 //! - **Player → app.** Playing or pausing in the player starts or pauses the focus timer, and
 //!   when the player changes song or position within the album, the timer follows.
 //!
@@ -10,8 +11,8 @@
 //! Whoever acted last wins. After sending a command we let the player catch up for a moment
 //! before believing what it says again, so it doesn't undo what the user just did.
 
-use super::{Command, Playing};
-use crate::music::Album;
+use super::{Command, PlayAt, Playing};
+use crate::music::{Album, Kind, simplify};
 use crate::pomodoro::{Phase, Pomodoro};
 
 /// Seconds the player gets to catch up with a command.
@@ -110,7 +111,7 @@ impl Sync {
         let current = album.and_then(|a| track_index(a, player, near.map(|t| t.0)));
 
         self.follow_app(now, pomo, album, player, current, &mut commands);
-        self.navigate(now, player, current, &mut commands);
+        self.navigate(now, album, player, current, &mut commands);
         self.follow_player(now, pomo, album, player, current);
 
         self.last_player = Some((player.id.clone(), player.playing, player.title.clone()));
@@ -154,7 +155,8 @@ impl Sync {
         let elsewhere = match (current, player.position) {
             (Some(i), Some(p)) => (album.track_start(i) + p - position).abs() > DRIFT,
             (Some(i), None) => album.track_at(position).is_some_and(|(t, _)| t != i),
-            (None, _) => false,
+            // Something else is playing: a player we can tell what to play gets the album.
+            (None, _) => player.remote && can_play_remotely(album),
         };
         if jumped || (started && elsewhere) {
             self.nav = album.track_at(position).map(|(track, offset)| Nav {
@@ -167,10 +169,12 @@ impl Sync {
         }
     }
 
-    /// Take the player one step closer to the song we want.
+    /// Take the player to the song we want: in one go if it can be told what to play, else
+    /// one step closer.
     fn navigate(
         &mut self,
         now: f64,
+        album: Option<&Album>,
         player: &Playing,
         current: Option<usize>,
         commands: &mut Vec<Command>,
@@ -178,6 +182,17 @@ impl Sync {
         let Some(nav) = &mut self.nav else {
             return;
         };
+        let direct = album
+            .filter(|_| player.remote && current != Some(nav.track))
+            .and_then(|a| play_at(a, nav.track, nav.offset));
+        if let Some(at) = direct {
+            // Playing from there also starts it.
+            commands.retain(|c| *c != Command::Play);
+            commands.push(Command::PlayAt(at));
+            self.nav = None;
+            self.quiet_until = now + QUIET;
+            return;
+        }
         match current {
             Some(i) if i == nav.track => {
                 if player
@@ -260,6 +275,40 @@ impl Sync {
     }
 }
 
+/// Whether a player reached through Spotify's API can play `album`.
+fn can_play_remotely(album: &Album) -> bool {
+    album.info.spotify.is_some() || album.tracks.iter().any(|t| t.spotify.is_some())
+}
+
+/// How to play `album` from `offset` seconds into its song `track` on Spotify: from the
+/// Spotify album or playlist it matches, else as a queue of its songs Spotify has.
+fn play_at(album: &Album, track: usize, offset: f64) -> Option<PlayAt> {
+    let uri = album.tracks.get(track)?.spotify.clone();
+    if let Some(context) = &album.info.spotify {
+        return Some(PlayAt {
+            context: Some(context.clone()),
+            uris: Vec::new(),
+            offset_uri: uri,
+            index: track,
+            position: offset,
+        });
+    }
+    // Spotify takes a limited list: the rest of the record is plenty for a focus block.
+    let uris: Vec<String> = album.tracks[track..]
+        .iter()
+        .filter_map(|t| t.spotify.clone())
+        .take(100)
+        .collect();
+    let position = if uri.is_some() { offset } else { 0.0 };
+    (!uris.is_empty()).then_some(PlayAt {
+        context: None,
+        uris,
+        offset_uri: None,
+        index: 0,
+        position,
+    })
+}
+
 /// The player to follow among `players`: one playing a song of `album`, then one that's
 /// playing, then the one followed `last`, then the system's current one (the first).
 pub fn choose<'a>(
@@ -286,14 +335,30 @@ pub fn choose<'a>(
 /// loosely ("Help! - Remastered 2009" is "Help!"); with repeated titles, the one nearest to
 /// `near` wins.
 fn track_index(album: &Album, player: &Playing, near: Option<usize>) -> Option<usize> {
+    let near_index = near.unwrap_or(0);
+    // The player says exactly which song it is.
+    if let Some(uri) = &player.track_uri {
+        let exact = album
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.spotify.as_ref() == Some(uri))
+            .min_by_key(|(i, _)| i.abs_diff(near_index))
+            .map(|(i, _)| i);
+        if exact.is_some() {
+            return exact;
+        }
+    }
     let title = simplify(&player.title);
     if title.is_empty() {
         return None;
     }
-    // If the player says which album it is, it has to look like ours.
+    // If the player says which album it is, it has to look like ours (a playlist mixes
+    // songs from many albums: there, the artist has to).
     let player_album = simplify(&player.album);
     let our_album = simplify(&album.info.title);
-    if !player_album.is_empty()
+    if album.info.kind == Kind::Album
+        && !player_album.is_empty()
         && !our_album.is_empty()
         && !player_album.contains(&our_album)
         && !our_album.contains(&player_album)
@@ -301,30 +366,26 @@ fn track_index(album: &Album, player: &Playing, near: Option<usize>) -> Option<u
         return None;
     }
 
-    let near = near.unwrap_or(0);
+    let near = near_index;
+    let artist = simplify(&player.artist);
+    let same_artist = |track: &crate::music::Track| {
+        album.info.kind == Kind::Album || artist.is_empty() || {
+            let theirs = simplify(&track.artist.name);
+            theirs.is_empty() || artist.contains(&theirs) || theirs.contains(&artist)
+        }
+    };
     let nearest = |matches: &dyn Fn(&str) -> bool| {
         album
             .tracks
             .iter()
             .enumerate()
-            .filter(|(_, track)| matches(&simplify(&track.title)))
+            .filter(|(_, track)| matches(&simplify(&track.title)) && same_artist(track))
             .min_by_key(|(i, _)| i.abs_diff(near))
             .map(|(i, _)| i)
     };
     nearest(&|t| t == title).or_else(|| {
         nearest(&|t| t.len() >= 3 && title.len() >= 3 && (t.contains(&title) || title.contains(t)))
     })
-}
-
-/// A title without what players add to it: lowercase letters and digits only, and nothing
-/// from a " - " or a bracket on ("Song (2011 Remaster)", "Song - Live").
-fn simplify(title: &str) -> String {
-    let base = title.split(" - ").next().unwrap_or(title);
-    let base = base.split(['(', '[']).next().unwrap_or(base);
-    base.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 #[cfg(test)]
@@ -340,15 +401,15 @@ mod tests {
                 id: 7,
                 title: "Rubber Soul (Remastered)".to_owned(),
                 artist: Artist::default(),
-                cover_medium: String::new(),
-                cover_small: String::new(),
                 nb_tracks: 3,
+                ..AlbumSummary::default()
             },
             tracks: ["Drive My Car", "Norwegian Wood", "You Won't See Me"]
                 .iter()
                 .map(|title| Track {
                     title: (*title).to_owned(),
                     duration: 100,
+                    ..Track::default()
                 })
                 .collect(),
         };
@@ -491,6 +552,89 @@ mod tests {
             pomo.album_position(),
             Some(205.0),
             "the timer stays where it was sent"
+        );
+    }
+
+    /// The album as Spotify knows it, and Spotify reached through its API.
+    fn on_spotify(album: &mut Album) -> Playing {
+        album.info.spotify = Some("spotify:album:rubber".to_owned());
+        for (i, t) in album.tracks.iter_mut().enumerate() {
+            t.spotify = Some(format!("spotify:track:{i}"));
+        }
+        Playing {
+            id: crate::player::SPOTIFY_REMOTE.to_owned(),
+            remote: true,
+            ..playing("Yesterday", false, 0.0)
+        }
+    }
+
+    #[test]
+    fn spotify_jumps_straight_to_the_song() {
+        let (mut pomo, mut album, mut sync) = setup();
+        let mut player = on_spotify(&mut album);
+        player.title = "Drive My Car".to_owned();
+        player.track_uri = Some("spotify:track:0".to_owned());
+        sync.update(0.0, &mut pomo, Some(&album), Some(&player));
+
+        pomo.seek_album(album.track_start(2) + 5.0);
+        let commands = sync.update(0.1, &mut pomo, Some(&album), Some(&player));
+        assert_eq!(
+            commands,
+            vec![Command::PlayAt(PlayAt {
+                context: Some("spotify:album:rubber".to_owned()),
+                uris: Vec::new(),
+                offset_uri: Some("spotify:track:2".to_owned()),
+                index: 2,
+                position: 5.0,
+            })],
+            "one command, no next / previous presses"
+        );
+        assert!(!sync.is_busy(), "done");
+    }
+
+    #[test]
+    fn starting_the_focus_plays_the_album_on_spotify() {
+        let (mut pomo, mut album, mut sync) = setup();
+        // Something else is on: the album gets played from where the timer is.
+        let player = on_spotify(&mut album);
+        sync.update(0.0, &mut pomo, Some(&album), Some(&player));
+        pomo.toggle();
+        let commands = sync.update(0.1, &mut pomo, Some(&album), Some(&player));
+        assert!(
+            matches!(&commands[..], [Command::PlayAt(at)] if at.index == 0),
+            "plays the album instead of resuming, got {commands:?}"
+        );
+    }
+
+    #[test]
+    fn a_record_spotify_only_has_songs_of_plays_as_a_queue() {
+        let (_, mut album, _) = setup();
+        album.tracks[1].spotify = Some("spotify:track:b".to_owned());
+        album.tracks[2].spotify = Some("spotify:track:c".to_owned());
+        let at = play_at(&album, 1, 30.0).expect("playable");
+        assert_eq!(at.context, None);
+        assert_eq!(at.uris, ["spotify:track:b", "spotify:track:c"]);
+        assert_eq!(at.position, 30.0);
+    }
+
+    #[test]
+    fn playlists_match_by_artist_not_album() {
+        let (_, mut album, _) = setup();
+        album.info.kind = Kind::Playlist;
+        album.tracks[1].artist.name = "The Beatles".to_owned();
+        let mut p = playing("Norwegian Wood", true, 0.0);
+        p.album = "Another album".to_owned();
+        p.artist = "The Beatles".to_owned();
+        assert_eq!(
+            track_index(&album, &p, None),
+            Some(1),
+            "same song, any album"
+        );
+        p.artist = "A cover band".to_owned();
+        assert_eq!(
+            track_index(&album, &p, None),
+            None,
+            "same title, another artist"
         );
     }
 

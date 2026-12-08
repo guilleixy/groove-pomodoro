@@ -38,7 +38,7 @@ pub const SUPPORTED: bool = cfg!(any(
     target_os = "linux"
 ));
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Play,
     Pause,
@@ -46,6 +46,37 @@ pub enum Command {
     Previous,
     /// Jump to this second of the current song.
     Seek(f64),
+    /// Play a record from one of its songs (only players with [`Playing::remote`]).
+    PlayAt(PlayAt),
+}
+
+/// Where to start playing a record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayAt {
+    /// The album or playlist to play from, or `None` to play `uris` as a queue.
+    pub context: Option<String>,
+    pub uris: Vec<String>,
+    /// The song to start from, if known: safer than `index` when the context's songs don't
+    /// line up with the record's.
+    pub offset_uri: Option<String>,
+    /// The song, counted from the start of the context (or of `uris`).
+    pub index: usize,
+    /// Seconds into it.
+    pub position: f64,
+}
+
+/// The [`Playing::id`] of Spotify when it's reached through its Web API.
+#[cfg_attr(
+    all(target_arch = "wasm32", not(test)),
+    expect(dead_code, reason = "the web has no Spotify Web API link")
+)]
+pub const SPOTIFY_REMOTE: &str = "spotify-web-api";
+
+/// A song coming up in the player's queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Queued {
+    pub title: String,
+    pub artist: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -62,6 +93,12 @@ pub struct Playing {
     pub position: Option<f64>,
     /// Length of the song in seconds, if the player says.
     pub duration: Option<f64>,
+    /// The song's Spotify URI, and the album or playlist it plays from.
+    pub track_uri: Option<String>,
+    pub context_uri: Option<String>,
+    /// Controlled through the service's API rather than the system's media controls: it
+    /// can be told to play any record from any song ([`Command::PlayAt`]).
+    pub remote: bool,
 }
 
 /// What a player is called, from the id the system gives it: `Spotify.exe`,
@@ -120,6 +157,22 @@ impl Link {
     pub fn send(&self, id: &str, command: Command) {
         self.0.send(id, command);
     }
+
+    /// Reach Spotify through its Web API (on every device) instead of the media controls.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_spotify(&self, spotify: Option<crate::spotify::Spotify>) {
+        self.0.set_spotify(spotify);
+    }
+
+    /// What Spotify plays next, if it's reached through its Web API.
+    pub fn queue(&self) -> Vec<Queued> {
+        self.0.queue()
+    }
+
+    /// The last thing that went wrong with Spotify's Web API.
+    pub fn spotify_error(&self) -> Option<String> {
+        self.0.spotify_error()
+    }
 }
 
 /// Tells the background thread that a player changed, so it reads them right away. Returns
@@ -145,6 +198,17 @@ mod native {
         }
 
         pub fn send(&self, _id: &str, _command: Command) {}
+
+        #[cfg(not(target_arch = "wasm32"))]
+        pub fn set_spotify(&self, _spotify: Option<crate::spotify::Spotify>) {}
+
+        pub fn queue(&self) -> Vec<super::Queued> {
+            Vec::new()
+        }
+
+        pub fn spotify_error(&self) -> Option<String> {
+            None
+        }
     }
 }
 
@@ -154,14 +218,28 @@ mod native {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{Backend, Command, Playing, Wake};
+    use super::{Backend, Command, Playing, Queued, SPOTIFY_REMOTE, Wake};
+    use crate::spotify::{self, Spotify};
 
-    /// What the players said, and when.
-    type Shared = Arc<Mutex<(Vec<Playing>, Instant)>>;
+    /// Spotify's state is read at most this often (its Web API has no events).
+    const SPOTIFY_EVERY: Duration = Duration::from_millis(900);
+    /// And its queue, which changes less.
+    const QUEUE_EVERY: Duration = Duration::from_secs(5);
+
+    /// What the background thread found out, and when.
+    struct Found {
+        players: Vec<Playing>,
+        read_at: Instant,
+        queue: Vec<Queued>,
+        spotify_error: Option<String>,
+    }
+
+    type Shared = Arc<Mutex<Found>>;
 
     enum Msg {
         /// Send a command to the player with this id.
         Command(String, Command),
+        Spotify(Option<Spotify>),
         /// A player changed: read them now.
         Wake,
         Stop,
@@ -174,7 +252,12 @@ mod native {
 
     impl Native {
         pub fn start(ctx: &egui::Context) -> Self {
-            let shared = Arc::new(Mutex::new((Vec::new(), Instant::now())));
+            let shared = Arc::new(Mutex::new(Found {
+                players: Vec::new(),
+                read_at: Instant::now(),
+                queue: Vec::new(),
+                spotify_error: None,
+            }));
             let (tx, rx) = channel();
             let wake_tx = Mutex::new(tx.clone());
             let wake: Wake =
@@ -182,7 +265,7 @@ mod native {
             let (thread_shared, ctx) = (Arc::clone(&shared), ctx.clone());
             let spawned = std::thread::Builder::new()
                 .name("player sync".to_owned())
-                .spawn(move || run(&rx, &thread_shared, &ctx, wake));
+                .spawn(move || Worker::new(wake).run(&rx, &thread_shared, &ctx));
             if let Err(err) = spawned {
                 log::warn!("Can't start the player sync: {err}");
             }
@@ -194,9 +277,9 @@ mod native {
             let Ok(shared) = self.shared.lock() else {
                 return Vec::new();
             };
-            let (players, read_at) = &*shared;
-            let elapsed = read_at.elapsed().as_secs_f64();
-            players
+            let elapsed = shared.read_at.elapsed().as_secs_f64();
+            shared
+                .players
                 .iter()
                 .cloned()
                 .map(|mut p| {
@@ -214,6 +297,21 @@ mod native {
         pub fn send(&self, id: &str, command: Command) {
             self.tx.send(Msg::Command(id.to_owned(), command)).ok();
         }
+
+        pub fn set_spotify(&self, spotify: Option<Spotify>) {
+            self.tx.send(Msg::Spotify(spotify)).ok();
+        }
+
+        pub fn queue(&self) -> Vec<Queued> {
+            self.shared
+                .lock()
+                .map(|s| s.queue.clone())
+                .unwrap_or_default()
+        }
+
+        pub fn spotify_error(&self) -> Option<String> {
+            self.shared.lock().ok()?.spotify_error.clone()
+        }
     }
 
     impl Drop for Native {
@@ -222,54 +320,198 @@ mod native {
         }
     }
 
-    /// The background thread: reads the players until the [`Native`] is dropped.
-    fn run(rx: &Receiver<Msg>, shared: &Shared, ctx: &egui::Context, wake: Wake) {
-        let mut backend = Backend::new(wake);
-        let mut last: Vec<Playing> = Vec::new();
-        loop {
-            match rx.recv_timeout(Backend::POLL) {
-                Ok(first) => {
-                    let Some(sent) = handle(&backend, std::iter::once(first).chain(rx.try_iter()))
-                    else {
-                        return;
-                    };
-                    // After a command, give the player a moment to react before reading it.
-                    // Events come in bursts (the song, then its length…): wait for the rest.
-                    std::thread::sleep(Duration::from_millis(if sent { 150 } else { 40 }));
-                    if handle(&backend, rx.try_iter()).is_none() {
-                        return;
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
-            }
-
-            let now = backend.read();
-            if let Ok(mut shared) = shared.lock() {
-                *shared = (now.clone(), Instant::now());
-            }
-            // Wake the app up if something changed that it didn't see coming.
-            if changed(&last, &now, Backend::POLL) {
-                ctx.request_repaint();
-            }
-            last = now;
-        }
+    /// The background thread's state.
+    struct Worker {
+        backend: Backend,
+        spotify: Option<Spotify>,
+        /// Spotify's state as last read, and when.
+        spotify_state: Option<(spotify::State, Instant)>,
+        /// Don't call Spotify before this (it asked us to slow down).
+        spotify_pause: Option<Instant>,
+        queue: Vec<Queued>,
+        queue_read: Option<Instant>,
+        spotify_error: Option<String>,
     }
 
-    /// Carries out `messages`: whether any was a command, or `None` to stop.
-    fn handle(backend: &Backend, messages: impl Iterator<Item = Msg>) -> Option<bool> {
-        let mut sent = false;
-        for msg in messages {
-            match msg {
-                Msg::Command(id, command) => {
-                    backend.send(&id, command);
-                    sent = true;
-                }
-                Msg::Wake => {}
-                Msg::Stop => return None,
+    impl Worker {
+        fn new(wake: Wake) -> Self {
+            Self {
+                backend: Backend::new(wake),
+                spotify: None,
+                spotify_state: None,
+                spotify_pause: None,
+                queue: Vec::new(),
+                queue_read: None,
+                spotify_error: None,
             }
         }
-        Some(sent)
+
+        /// Reads the players until the [`Native`] is dropped.
+        fn run(mut self, rx: &Receiver<Msg>, shared: &Shared, ctx: &egui::Context) {
+            let mut last: Vec<Playing> = Vec::new();
+            loop {
+                match rx.recv_timeout(Backend::POLL) {
+                    Ok(first) => {
+                        let Some(sent) = self.handle(std::iter::once(first).chain(rx.try_iter()))
+                        else {
+                            return;
+                        };
+                        // After a command, give the player a moment to react before reading
+                        // it. Events come in bursts (the song, then its length…): wait for
+                        // the rest.
+                        std::thread::sleep(Duration::from_millis(if sent { 150 } else { 40 }));
+                        if self.handle(rx.try_iter()).is_none() {
+                            return;
+                        }
+                        if sent {
+                            // Read Spotify again now, to see the command's effect.
+                            self.spotify_state = None;
+                            self.queue_read = None;
+                        }
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+
+                let now = self.read();
+                if let Ok(mut shared) = shared.lock() {
+                    shared.players.clone_from(&now);
+                    shared.read_at = Instant::now();
+                    shared.queue.clone_from(&self.queue);
+                    shared.spotify_error.clone_from(&self.spotify_error);
+                }
+                // Wake the app up if something changed that it didn't see coming.
+                if changed(&last, &now, Backend::POLL) {
+                    ctx.request_repaint();
+                }
+                last = now;
+            }
+        }
+
+        /// Carries out `messages`: whether any was a command, or `None` to stop.
+        fn handle(&mut self, messages: impl Iterator<Item = Msg>) -> Option<bool> {
+            let mut sent = false;
+            for msg in messages {
+                match msg {
+                    Msg::Command(id, command) => {
+                        if id == SPOTIFY_REMOTE {
+                            self.send_spotify(&command);
+                        } else {
+                            self.backend.send(&id, &command);
+                        }
+                        sent = true;
+                    }
+                    Msg::Spotify(spotify) => {
+                        self.spotify = spotify;
+                        self.spotify_state = None;
+                        self.queue.clear();
+                        self.spotify_error = None;
+                    }
+                    Msg::Wake => {}
+                    Msg::Stop => return None,
+                }
+            }
+            Some(sent)
+        }
+
+        fn send_spotify(&mut self, command: &Command) {
+            let Some(spotify) = &self.spotify else {
+                return;
+            };
+            let result = match command {
+                Command::Play => spotify.resume(),
+                Command::Pause => spotify.pause(),
+                Command::Next => spotify.next(),
+                Command::Previous => spotify.previous(),
+                Command::Seek(secs) => spotify.seek(*secs),
+                Command::PlayAt(at) => spotify.play_at(at),
+            };
+            if let Err(err) = result {
+                log::warn!("Spotify didn't take {command:?}: {err}");
+                self.note(&err);
+            }
+        }
+
+        /// Remembers what went wrong, and backs off if Spotify asked to.
+        fn note(&mut self, err: &spotify::Error) {
+            match err {
+                spotify::Error::RateLimited(wait) => {
+                    self.spotify_pause = Some(Instant::now() + *wait);
+                }
+                spotify::Error::LoggedOut => self.spotify = None,
+                _ => {}
+            }
+            self.spotify_error = Some(err.to_string());
+        }
+
+        /// Every player. With Spotify reached through its Web API, that stands for the
+        /// Spotify app the media controls see.
+        fn read(&mut self) -> Vec<Playing> {
+            let mut players = self.backend.read();
+            if let Some(state) = self.read_spotify() {
+                players.retain(|p| p.app != "Spotify");
+                players.insert(
+                    0,
+                    Playing {
+                        id: SPOTIFY_REMOTE.to_owned(),
+                        app: format!("Spotify · {}", state.device),
+                        title: state.title,
+                        artist: state.artist,
+                        album: state.album,
+                        playing: state.playing,
+                        position: Some(state.position),
+                        duration: Some(state.duration).filter(|&d| d > 0.0),
+                        track_uri: state.track_uri,
+                        context_uri: state.context_uri,
+                        remote: true,
+                    },
+                );
+            }
+            players
+        }
+
+        /// Spotify's state, moved on to now (read again when due).
+        fn read_spotify(&mut self) -> Option<spotify::State> {
+            let spotify = self.spotify.clone()?;
+            let paused = self
+                .spotify_pause
+                .is_some_and(|until| Instant::now() < until);
+            let due = self
+                .spotify_state
+                .as_ref()
+                .is_none_or(|(_, at)| at.elapsed() >= SPOTIFY_EVERY);
+            if due && !paused {
+                match spotify.state() {
+                    Ok(Some(state)) => {
+                        self.spotify_state = Some((state, Instant::now()));
+                        self.spotify_error = None;
+                    }
+                    Ok(None) => self.spotify_state = None,
+                    Err(err) => self.note(&err),
+                }
+                if self.queue_read.is_none_or(|at| at.elapsed() >= QUEUE_EVERY) {
+                    self.queue_read = Some(Instant::now());
+                    match spotify.queue() {
+                        Ok(queue) => {
+                            self.queue = queue
+                                .into_iter()
+                                .map(|q| Queued {
+                                    title: q.title,
+                                    artist: q.artist,
+                                })
+                                .collect();
+                        }
+                        Err(err) => self.note(&err),
+                    }
+                }
+            }
+            let (state, at) = self.spotify_state.as_ref()?;
+            let mut state = state.clone();
+            if state.playing {
+                state.position = (state.position + at.elapsed().as_secs_f64()).min(state.duration);
+            }
+            Some(state)
+        }
     }
 
     /// True unless `now` is just `before` a poll later.

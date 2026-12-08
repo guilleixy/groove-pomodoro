@@ -175,7 +175,7 @@ impl Backend {
         }
     }
 
-    pub fn send(&self, id: &str, command: Command) {
+    pub fn send(&self, id: &str, command: &Command) {
         let Some((_, session)) = self.open.iter().find(|(open_id, _)| open_id == id) else {
             return;
         };
@@ -184,6 +184,8 @@ impl Backend {
             Command::Pause => session.TryPauseAsync(),
             Command::Next => session.TrySkipNextAsync(),
             Command::Previous => session.TrySkipPreviousAsync(),
+            // Only players reached through an API can be told what to play.
+            Command::PlayAt(_) => return,
             Command::Seek(secs) => {
                 let start = session
                     .GetTimelineProperties()
@@ -244,6 +246,7 @@ fn read(session: &Session, id: &str, app: &str) -> windows::core::Result<Playing
         playing,
         position,
         duration,
+        ..Playing::default()
     })
 }
 

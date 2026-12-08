@@ -47,13 +47,29 @@ fn row(ui: &mut Ui, wide: bool, label: &str, hint: Option<&str>, add: impl FnOnc
     ui.add_space(ROW_GAP);
 }
 
+/// The Spotify account, where it can be connected.
+pub struct SpotifyStatus {
+    /// Who's logged in, if anyone.
+    pub user: Option<String>,
+    /// Waiting for the user to log in, in the browser.
+    pub waiting: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpotifyAction {
+    Connect,
+    Disconnect,
+}
+
+/// Returns what the user asked to do with their Spotify account, if anything.
 pub fn settings_ui(
     ui: &mut Ui,
     pomo: &mut Pomodoro,
     prefs: &mut Prefs,
     playing: Option<&Playing>,
+    spotify: Option<&SpotifyStatus>,
     p: Palette,
-) {
+) -> Option<SpotifyAction> {
     let t = prefs.lang.texts();
     let fresh = pomo.is_fresh() && !pomo.is_running();
     let before = pomo.settings.clone();
@@ -112,6 +128,7 @@ pub fn settings_ui(
             }
         });
     }
+    let action = spotify.and_then(|status| spotify_rows(ui, wide, prefs, status, p));
 
     row(ui, wide, t.layout, None, |ui| {
         for layout in Layout::ALL {
@@ -158,6 +175,55 @@ pub fn settings_ui(
     if before != pomo.settings && fresh {
         pomo.reset();
     }
+    action
+}
+
+/// Connecting a Spotify account, and the user's own client id.
+fn spotify_rows(
+    ui: &mut Ui,
+    wide: bool,
+    prefs: &mut Prefs,
+    status: &SpotifyStatus,
+    p: Palette,
+) -> Option<SpotifyAction> {
+    let t = prefs.lang.texts();
+    let mut action = None;
+    row(ui, wide, t.spotify, Some(t.spotify_hint), |ui| {
+        if let Some(user) = &status.user {
+            ui.label(
+                egui::RichText::new(format!("{} {user}", t.spotify_connected)).color(p.soft(0.7)),
+            );
+            if ui.button(t.spotify_disconnect).clicked() {
+                action = Some(SpotifyAction::Disconnect);
+            }
+        } else if status.waiting {
+            ui.add(egui::Spinner::new().color(p.ink));
+            ui.label(egui::RichText::new(t.spotify_waiting).color(p.soft(0.7)));
+        } else if ui
+            .button(t.spotify_connect)
+            .on_hover_text(t.spotify_hint)
+            .clicked()
+        {
+            action = Some(SpotifyAction::Connect);
+        }
+    });
+    if status.user.is_none() {
+        row(
+            ui,
+            wide,
+            t.spotify_client_id,
+            Some(t.spotify_client_id_hint),
+            |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut prefs.spotify_client_id)
+                        .hint_text("abc123…")
+                        .desired_width(ui.spacing().slider_width + 60.0),
+                )
+                .on_hover_text(t.spotify_client_id_hint);
+            },
+        );
+    }
+    action
 }
 
 /// The chime: on or off, its volume and its instrument (changing them plays it).

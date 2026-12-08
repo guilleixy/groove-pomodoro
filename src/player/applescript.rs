@@ -59,7 +59,7 @@ impl Backend {
     }
 
     #[expect(clippy::unused_self, reason = "same API as the other backends")]
-    pub fn send(&self, id: &str, command: Command) {
+    pub fn send(&self, id: &str, command: &Command) {
         let Some(app) = APPS.iter().find(|app| app.name == id) else {
             return;
         };
@@ -68,6 +68,8 @@ impl Backend {
             Command::Pause => "pause".to_owned(),
             Command::Next => "next track".to_owned(),
             Command::Previous => "previous track".to_owned(),
+            // Only players reached through an API can be told what to play.
+            Command::PlayAt(_) => return,
             Command::Seek(secs) => format!("set player position to {secs:.2}"),
         };
         if osascript(&format!("tell application \"{}\" to {action}", app.name)).is_none() {
@@ -116,6 +118,7 @@ fn read_app(app: &App) -> Option<Playing> {
         playing: state == "playing",
         position: duration.and(position),
         duration,
+        ..Playing::default()
     })
 }
 

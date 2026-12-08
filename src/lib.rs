@@ -8,6 +8,8 @@ mod player;
 mod pomodoro;
 mod prefs;
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+mod spotify;
 mod theme;
 mod tray;
 mod widgets;

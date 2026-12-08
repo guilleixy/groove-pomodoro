@@ -1,4 +1,7 @@
-//! Album search and track lists, using the public Deezer API (no key needed).
+//! Albums and playlists to groove with, and their track lists.
+//!
+//! Search uses the public Deezer API (no key needed), which also reads any public playlist.
+//! Records from Spotify (see `spotify`) use the same types.
 //!
 //! The desktop app uses plain HTTP requests. Browsers block those (Deezer's API sends no CORS
 //! headers), so the web version asks for JSONP instead: a `<script>` whose response calls one of
@@ -38,8 +41,19 @@ pub struct Artist {
     pub name: String,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+/// Whether a record is an album or a playlist.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub enum Kind {
+    #[default]
+    Album,
+    Playlist,
+}
+
+/// An album or a playlist, without its tracks. (Named for albums, which came first: the saved
+/// app state uses these names.)
+#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct AlbumSummary {
+    /// Deezer's id, or for records from elsewhere a number made from `uri`.
     pub id: u64,
     #[serde(default, deserialize_with = "null_as_default")]
     pub title: String,
@@ -51,18 +65,48 @@ pub struct AlbumSummary {
     pub cover_small: String,
     #[serde(default, deserialize_with = "null_as_default")]
     pub nb_tracks: u32,
+    #[serde(default)]
+    pub kind: Kind,
+    /// Where it comes from, as `service:kind:id` (`deezer:album:302127`,
+    /// `spotify:playlist:37i9dQZF1DXcBWIGoYBM5M`). Empty in states saved before there were
+    /// other sources: those are Deezer albums.
+    #[serde(default)]
+    pub uri: String,
+    /// The Spotify album or playlist to play it as, once known.
+    #[serde(default)]
+    pub spotify: Option<String>,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+impl AlbumSummary {
+    /// [`Self::uri`], also for states saved before it existed.
+    pub fn uri(&self) -> String {
+        if self.uri.is_empty() {
+            format!("deezer:album:{}", self.id)
+        } else {
+            self.uri.clone()
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct Track {
     #[serde(default, deserialize_with = "null_as_default")]
     pub title: String,
     /// Seconds.
     #[serde(default, deserialize_with = "null_as_default")]
     pub duration: u32,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub artist: Artist,
+    /// The recording's code, the same in every service (Deezer gives it; Spotify doesn't
+    /// in its track lists).
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub isrc: String,
+    /// The track's Spotify URI, once known.
+    #[serde(default)]
+    pub spotify: Option<String>,
 }
 
-/// An album with its full track list.
+/// An album or a playlist with its full track list.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct Album {
     pub info: AlbumSummary,
@@ -173,10 +217,25 @@ fn fetch_list<T>(ctx: &egui::Context, url: &str) -> Pending<Vec<T>>
 where
     T: serde::de::DeserializeOwned + Send + 'static,
 {
+    fetch_list_as(ctx, url, |item: T| item)
+}
+
+/// A list read as `T`, each item turned into a `U`.
+fn fetch_list_as<T, U>(
+    ctx: &egui::Context,
+    url: &str,
+    convert: impl Fn(T) -> U + Send + 'static,
+) -> Pending<Vec<U>>
+where
+    T: serde::de::DeserializeOwned,
+    U: Send + 'static,
+{
     let (tx, rx) = channel();
     let ctx = ctx.clone();
     get(url, move |body| {
-        tx.send(body.and_then(|b| parse_list(&b))).ok();
+        let list = body.and_then(|b| parse_list::<T>(&b));
+        tx.send(list.map(|items| items.into_iter().map(&convert).collect()))
+            .ok();
         ctx.request_repaint();
     });
     Pending(rx)
@@ -254,6 +313,39 @@ fn get(url: &str, on_done: impl FnOnce(Result<Vec<u8>, String>) + 'static) {
     }
 }
 
+/// A Deezer playlist as listed by its search.
+#[derive(serde::Deserialize)]
+struct DeezerPlaylist {
+    id: u64,
+    #[serde(default, deserialize_with = "null_as_default")]
+    title: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    picture_medium: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    picture_small: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    nb_tracks: u32,
+    /// Who made it: `user` in searches, `creator` on the playlist itself.
+    #[serde(default, alias = "creator", deserialize_with = "null_as_default")]
+    user: Artist,
+}
+
+impl From<DeezerPlaylist> for AlbumSummary {
+    fn from(p: DeezerPlaylist) -> Self {
+        Self {
+            id: p.id,
+            title: p.title,
+            artist: p.user,
+            cover_medium: p.picture_medium,
+            cover_small: p.picture_small,
+            nb_tracks: p.nb_tracks,
+            kind: Kind::Playlist,
+            uri: format!("deezer:playlist:{}", p.id),
+            spotify: None,
+        }
+    }
+}
+
 pub fn search_albums(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSummary>> {
     fetch_list(
         ctx,
@@ -261,16 +353,131 @@ pub fn search_albums(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSumma
     )
 }
 
-pub fn album_tracks(ctx: &egui::Context, album_id: u64) -> Pending<Vec<Track>> {
-    fetch_list(ctx, &format!("{API}/album/{album_id}/tracks?limit=500"))
+/// Public playlists whose title matches `query`.
+pub fn search_playlists(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSummary>> {
+    fetch_list_as(
+        ctx,
+        &format!("{API}/search/playlist?q={}&limit=10", url_encode(query)),
+        |p: DeezerPlaylist| AlbumSummary::from(p),
+    )
+}
+
+/// The tracks of a Deezer record (its `uri` says whether it's an album or a playlist).
+pub fn deezer_tracks(ctx: &egui::Context, info: &AlbumSummary) -> Pending<Vec<Track>> {
+    match info.kind {
+        Kind::Album => fetch_list(ctx, &format!("{API}/album/{}/tracks?limit=500", info.id)),
+        Kind::Playlist => fetch_list(
+            ctx,
+            &format!("{API}/playlist/{}/tracks?limit=1000", info.id),
+        ),
+    }
+}
+
+/// A Deezer album or public playlist by its id, as a pasted link names it.
+pub fn deezer_record(ctx: &egui::Context, kind: Kind, id: u64) -> Pending<AlbumSummary> {
+    let (tx, rx) = channel();
+    let ctx = ctx.clone();
+    let url = match kind {
+        Kind::Album => format!("{API}/album/{id}?"),
+        Kind::Playlist => format!("{API}/playlist/{id}?"),
+    };
+    get(&url, move |body| {
+        let result = body.and_then(|body| {
+            let value: serde_json::Value =
+                serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+            if let Some(message) = value.pointer("/error/message").and_then(|m| m.as_str()) {
+                return Err(message.to_owned());
+            }
+            match kind {
+                Kind::Album => serde_json::from_value::<AlbumSummary>(value),
+                Kind::Playlist => {
+                    serde_json::from_value::<DeezerPlaylist>(value).map(AlbumSummary::from)
+                }
+            }
+            .map_err(|e| e.to_string())
+        });
+        tx.send(result).ok();
+        ctx.request_repaint();
+    });
+    Pending(rx)
+}
+
+/// What a pasted link (or URI) points to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Link {
+    Deezer(Kind, u64),
+    /// A Spotify album or playlist URI.
+    Spotify(String),
+}
+
+/// Reads a Deezer or Spotify link to an album or playlist: `https://www.deezer.com/en/album/302127`,
+/// `https://open.spotify.com/intl-es/playlist/37i9dQ…?si=…`, `spotify:album:…`.
+pub fn parse_link(text: &str) -> Option<Link> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix("spotify:") {
+        let (kind, id) = rest.split_once(':')?;
+        return matches!(kind, "album" | "playlist")
+            .then(|| Link::Spotify(format!("spotify:{kind}:{id}")));
+    }
+    let path = text
+        .split_once("://")
+        .map_or(text, |(_, rest)| rest)
+        .split(['?', '#'])
+        .next()?;
+    let mut parts = path.split('/').filter(|p| !p.is_empty());
+    let host = parts.next()?;
+    let parts: Vec<&str> = parts.collect();
+    let pos = parts
+        .iter()
+        .position(|p| matches!(*p, "album" | "playlist"))?;
+    let (kind, id) = (parts[pos], *parts.get(pos + 1)?);
+    if host.ends_with("deezer.com") {
+        let kind = if kind == "album" {
+            Kind::Album
+        } else {
+            Kind::Playlist
+        };
+        return Some(Link::Deezer(kind, id.parse().ok()?));
+    }
+    if host.ends_with("spotify.com") && id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Some(Link::Spotify(format!("spotify:{kind}:{id}")));
+    }
+    None
+}
+
+/// A number standing for `uri`, for records that have no Deezer id.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn id_of(uri: &str) -> u64 {
+    // FNV-1a: stable between runs, unlike the standard library's hasher.
+    uri.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    })
 }
 
 /// Where to play `album` in each music service: its search page (the album itself on Deezer,
 /// where it comes from).
 pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
     let q = url_encode(&format!("{} {}", album.artist.name, album.title));
+    let spotify = album
+        .spotify
+        .as_deref()
+        .or(album
+            .uri
+            .starts_with("spotify:")
+            .then_some(album.uri.as_str()))
+        .and_then(|uri| {
+            let mut parts = uri.split(':').skip(1);
+            Some(format!(
+                "https://open.spotify.com/{}/{}",
+                parts.next()?,
+                parts.next()?
+            ))
+        });
     [
-        ("Spotify", format!("https://open.spotify.com/search/{q}")),
+        (
+            "Spotify",
+            spotify.unwrap_or_else(|| format!("https://open.spotify.com/search/{q}")),
+        ),
         (
             "Apple Music",
             format!("https://music.apple.com/search?term={q}"),
@@ -280,14 +487,34 @@ pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
             "YouTube Music",
             format!("https://music.youtube.com/search?q={q}"),
         ),
-        (
-            "Deezer",
-            format!("https://www.deezer.com/album/{}", album.id),
-        ),
+        ("Deezer", deezer_link(album)),
     ]
 }
 
-fn url_encode(s: &str) -> String {
+/// A title to compare: lowercase letters and digits only, and nothing from a " - " or a
+/// bracket on ("Song (2011 Remaster)", "Song - Live" are "song").
+pub fn simplify(title: &str) -> String {
+    let base = title.split(" - ").next().unwrap_or(title);
+    let base = base.split(['(', '[']).next().unwrap_or(base);
+    base.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The record on Deezer: itself if it comes from there, else a search.
+fn deezer_link(album: &AlbumSummary) -> String {
+    let uri = album.uri();
+    match uri.strip_prefix("deezer:") {
+        Some(rest) => format!("https://www.deezer.com/{}", rest.replacen(':', "/", 1)),
+        None => format!(
+            "https://www.deezer.com/search/{}",
+            url_encode(&format!("{} {}", album.artist.name, album.title))
+        ),
+    }
+}
+
+pub fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
@@ -313,6 +540,7 @@ mod tests {
         let track = |title: &str, duration| Track {
             title: title.to_owned(),
             duration,
+            ..Track::default()
         };
         Album {
             info: AlbumSummary {
@@ -322,8 +550,8 @@ mod tests {
                     name: "Someone".to_owned(),
                 },
                 cover_medium: String::new(),
-                cover_small: String::new(),
                 nb_tracks: 3,
+                ..AlbumSummary::default()
             },
             tracks: vec![track("a", 100), track("b", 200), track("c", 50)],
         }
@@ -347,8 +575,8 @@ mod tests {
         a.tracks = minutes
             .iter()
             .map(|&m| Track {
-                title: String::new(),
                 duration: m * 60,
+                ..Track::default()
             })
             .collect();
         a
@@ -415,6 +643,57 @@ mod tests {
         assert_eq!(loaded.info.artist.name, "Someone", "artist");
         assert_eq!(loaded.tracks.len(), 3, "tracks");
         assert_eq!(loaded.tracks[1].duration, 200, "durations");
+    }
+
+    #[test]
+    fn states_saved_before_playlists_load() {
+        // An album as version 0.4.0 saved it.
+        let old = r#"(info:(id:302127,title:"Discovery",artist:(name:"Daft Punk"),cover_medium:"",cover_small:"",nb_tracks:2),tracks:[(title:"One More Time",duration:320),(title:"Aerodynamic",duration:212)])"#;
+        let album: Album = ron::from_str(old).expect("loads");
+        assert_eq!(album.info.kind, Kind::Album, "an album");
+        assert_eq!(album.info.uri(), "deezer:album:302127", "from Deezer");
+        assert_eq!(album.tracks[1].duration, 212, "tracks");
+    }
+
+    #[test]
+    fn reads_links() {
+        assert_eq!(
+            parse_link("https://www.deezer.com/en/album/302127"),
+            Some(Link::Deezer(Kind::Album, 302_127))
+        );
+        assert_eq!(
+            parse_link("deezer.com/playlist/3155776842?utm_source=x"),
+            Some(Link::Deezer(Kind::Playlist, 3_155_776_842))
+        );
+        assert_eq!(
+            parse_link("https://open.spotify.com/intl-es/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"),
+            Some(Link::Spotify(
+                "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse_link("spotify:album:2noRn2Aes5aoNVsU6iWThc"),
+            Some(Link::Spotify(
+                "spotify:album:2noRn2Aes5aoNVsU6iWThc".to_owned()
+            ))
+        );
+        assert_eq!(parse_link("daft punk"), None, "a search");
+        assert_eq!(
+            parse_link("https://example.com/album/1"),
+            None,
+            "another site"
+        );
+    }
+
+    #[test]
+    fn reads_deezer_playlists() {
+        let body = br#"{"data": [{"id": 9, "title": "Focus", "picture_medium": "m",
+            "picture_small": "s", "nb_tracks": 40, "user": {"name": "Deezer"}}]}"#;
+        let list: Vec<DeezerPlaylist> = parse_list(body).expect("parses");
+        let p = AlbumSummary::from(list.into_iter().next().expect("one"));
+        assert_eq!(p.kind, Kind::Playlist);
+        assert_eq!(p.uri(), "deezer:playlist:9");
+        assert_eq!(p.artist.name, "Deezer", "the creator stands for the artist");
     }
 
     #[test]

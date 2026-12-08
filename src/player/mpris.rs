@@ -111,11 +111,12 @@ impl Backend {
             playing: status == "Playing",
             position: duration.and(position),
             duration,
+            ..Playing::default()
         };
         Some((playing, track_id))
     }
 
-    pub fn send(&self, id: &str, command: Command) {
+    pub fn send(&self, id: &str, command: &Command) {
         let Some(proxy) = self.proxy(id) else {
             return;
         };
@@ -124,6 +125,8 @@ impl Backend {
             Command::Pause => proxy.call_method("Pause", &()),
             Command::Next => proxy.call_method("Next", &()),
             Command::Previous => proxy.call_method("Previous", &()),
+            // Only players reached through an API can be told what to play.
+            Command::PlayAt(_) => return,
             Command::Seek(secs) => {
                 let micros = (secs * MICROS) as i64;
                 match self
