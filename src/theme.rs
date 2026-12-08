@@ -50,9 +50,10 @@ impl Theme {
 
     fn scheme(self) -> Scheme {
         match self {
-            // https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200
+            // From https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200, with the focus orange
+            // deepened so its text passes WCAG AA.
             Self::Sunset => Scheme {
-                work: (hex(0xEE6200), hex(0xF7D794)),
+                work: (hex(0xB94C00), hex(0xFFF1DA)),
                 short_break: (hex(0xF7D794), hex(0x3B1A05)),
                 long_break: (hex(0xFBA17E), hex(0x3B1A05)),
                 disc: hex(0x3B1A05),
@@ -73,7 +74,7 @@ impl Theme {
                 accent: hex(0x7FA36B),
             },
             Self::Bubblegum => Scheme {
-                work: (hex(0xE0457B), hex(0xFFE4EE)),
+                work: (hex(0xD12360), hex(0xFFF0F5)),
                 short_break: (hex(0xFFD1E0), hex(0x4A1028)),
                 long_break: (hex(0xF7A1BE), hex(0x4A1028)),
                 disc: hex(0x3A0A1F),
@@ -316,10 +317,23 @@ mod tests {
     }
 
     #[test]
+    fn every_theme_is_readable() {
+        for theme in Theme::ALL {
+            for phase in [Phase::Work, Phase::ShortBreak, Phase::LongBreak] {
+                let p = Palette::new(theme, phase);
+                let ratio = contrast(p.bg, p.ink);
+                assert!(
+                    ratio >= READABLE,
+                    "{phase:?} in {theme:?}: contrast {ratio:.2}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn controls_keep_their_text_readable() {
         for p in palettes() {
-            // A few built-in focus palettes are below AA themselves: then no worse than that.
-            let needed = READABLE.min(contrast(p.bg, p.ink)) - 0.05;
+            let needed = READABLE - 0.05;
             for (what, fill) in [
                 ("button", p.readable_fill(p.ink, 0.12)),
                 ("pressed button", p.readable_fill(p.ink, 0.3)),

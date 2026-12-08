@@ -23,6 +23,6 @@
   "id": "/index.html",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#EE6200",
-  "theme_color": "#EE6200"
+  "background_color": "#B94C00",
+  "theme_color": "#B94C00"
 }
