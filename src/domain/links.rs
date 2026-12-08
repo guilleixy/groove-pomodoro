@@ -7,10 +7,9 @@ use super::record::{AlbumSummary, Kind};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
     Deezer(Kind, u64),
-    /// A Spotify album or playlist URI.
-    Spotify(String),
-    /// A TIDAL album or playlist, as `tidal:album:…` or `tidal:playlist:…`.
-    Tidal(String),
+    /// An album or playlist of a service with accounts, by its URI (`spotify:album:…`,
+    /// `tidal:playlist:…`).
+    Uri(String),
 }
 
 /// Reads a Deezer, Spotify or TIDAL link to an album or playlist:
@@ -27,7 +26,7 @@ pub fn parse_link(text: &str) -> Option<Link> {
     if let Some(rest) = text.strip_prefix("spotify:") {
         let (kind, id) = rest.split_once(':')?;
         return matches!(kind, "album" | "playlist")
-            .then(|| Link::Spotify(format!("spotify:{kind}:{id}")));
+            .then(|| Link::Uri(format!("spotify:{kind}:{id}")));
     }
     let path = text
         .split_once("://")
@@ -50,11 +49,11 @@ pub fn parse_link(text: &str) -> Option<Link> {
         return Some(Link::Deezer(kind, id.parse().ok()?));
     }
     if host.ends_with("spotify.com") && id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Some(Link::Spotify(format!("spotify:{kind}:{id}")));
+        return Some(Link::Uri(format!("spotify:{kind}:{id}")));
     }
     let tidal_id = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     if host.ends_with("tidal.com") && tidal_id {
-        return Some(Link::Tidal(format!("tidal:{kind}:{id}")));
+        return Some(Link::Uri(format!("tidal:{kind}:{id}")));
     }
     None
 }
@@ -143,29 +142,27 @@ mod tests {
         );
         assert_eq!(
             parse_link("https://open.spotify.com/intl-es/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"),
-            Some(Link::Spotify(
+            Some(Link::Uri(
                 "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".to_owned()
             ))
         );
         assert_eq!(
             parse_link("spotify:album:2noRn2Aes5aoNVsU6iWThc"),
-            Some(Link::Spotify(
-                "spotify:album:2noRn2Aes5aoNVsU6iWThc".to_owned()
-            ))
+            Some(Link::Uri("spotify:album:2noRn2Aes5aoNVsU6iWThc".to_owned()))
         );
         assert_eq!(
             parse_link("https://tidal.com/browse/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789?u"),
-            Some(Link::Tidal(
+            Some(Link::Uri(
                 "tidal:playlist:0a1b2c3d-4e5f-6789-abcd-ef0123456789".to_owned()
             ))
         );
         assert_eq!(
             parse_link("https://listen.tidal.com/album/77646169"),
-            Some(Link::Tidal("tidal:album:77646169".to_owned()))
+            Some(Link::Uri("tidal:album:77646169".to_owned()))
         );
         assert_eq!(
             parse_link("tidal://album/77646169"),
-            Some(Link::Tidal("tidal:album:77646169".to_owned()))
+            Some(Link::Uri("tidal:album:77646169".to_owned()))
         );
         assert_eq!(parse_link("daft punk"), None, "a search");
         assert_eq!(

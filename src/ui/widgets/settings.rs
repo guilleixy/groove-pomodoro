@@ -6,6 +6,7 @@ use crate::domain::playback::Playing;
 use crate::domain::pomodoro::{Pomodoro, Settings};
 use crate::platform::player;
 use crate::platform::sound::{Chime, SoundTheme};
+use crate::services::account::Service;
 use crate::ui::i18n::Lang;
 use crate::ui::prefs::{Layout, Prefs};
 use crate::ui::theme::{self, Palette, Theme};
@@ -46,17 +47,6 @@ fn row(ui: &mut Ui, wide: bool, label: &str, hint: Option<&str>, add: impl FnOnc
         ui.horizontal_wrapped(add);
     }
     ui.add_space(ROW_GAP);
-}
-
-/// A music service account can be connected to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    target_arch = "wasm32",
-    expect(dead_code, reason = "the web can't log in to a service")
-)]
-pub enum Service {
-    Spotify,
-    Tidal,
 }
 
 /// A music service account, where it can be connected (the app has a client id for it).
@@ -203,10 +193,7 @@ fn account_row(
     p: Palette,
 ) -> Option<AccountAction> {
     let t = prefs.lang.texts();
-    let (name, hint) = match status.service {
-        Service::Spotify => ("Spotify", t.spotify_hint),
-        Service::Tidal => ("TIDAL", t.tidal_hint),
-    };
+    let (name, hint) = (status.service.name(), t.service_hint(status.service));
     let mut action = None;
     row(ui, wide, name, Some(hint), |ui| {
         if let Some(user) = &status.user {

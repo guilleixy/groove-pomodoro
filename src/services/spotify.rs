@@ -9,17 +9,19 @@
 //! work for its owner (who needs Premium) and the users they list in its dashboard.
 //! Controlling playback needs Premium too.
 
-use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::task::Pending;
+use super::account::{Account, Failure, Found, Service, Tokens};
 use crate::domain::links::url_encode;
 use crate::domain::playback::{Command, PlayAt, Playing, Queued, Remote, RemoteError};
-use crate::domain::record::{AlbumSummary, Artist, Kind, Track, id_of, simplify};
+use crate::domain::record::{Album, AlbumSummary, Artist, Kind, Track, id_of, simplify};
 use crate::services::oauth::{self, now_secs};
+
+/// Spotify is asked for each song of a playlist from elsewhere: not for huge ones.
+const MAX_SONGS_TO_FIND: usize = 150;
 
 /// The [`Playing::id`] of Spotify reached through its Web API.
 const REMOTE_ID: &str = "spotify-web-api";
@@ -35,19 +37,6 @@ const ACCOUNTS: &str = "https://accounts.spotify.com";
 const SCOPES: &str = "user-read-playback-state user-modify-playback-state \
     user-read-currently-playing playlist-read-private playlist-read-collaborative \
     user-library-read";
-
-/// What's kept between runs to stay logged in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-#[serde(default)]
-pub struct Tokens {
-    pub client_id: String,
-    pub access: String,
-    pub refresh: String,
-    /// Unix time, in seconds, when `access` stops working.
-    pub expires_at: u64,
-    /// The account's name, to show it.
-    pub user: String,
-}
 
 /// A logged-in account. Clones share the tokens.
 #[derive(Clone)]
@@ -88,21 +77,8 @@ fn token_request(pairs: &[(&str, &str)]) -> Result<Value> {
     })
 }
 
-pub use crate::services::oauth::spawn;
-
 /// Logs in: opens Spotify's login page in the browser and waits for the user to come back.
-pub fn login(ctx: &egui::Context, client_id: &str) -> Pending<Spotify> {
-    let (tx, rx) = channel();
-    let (ctx, client_id) = (ctx.clone(), client_id.to_owned());
-    std::thread::spawn(move || {
-        let result = login_blocking(&ctx, &client_id);
-        tx.send(result.map_err(|e| e.to_string())).ok();
-        ctx.request_repaint();
-    });
-    Pending(rx)
-}
-
-fn login_blocking(ctx: &egui::Context, client_id: &str) -> Result<Spotify> {
+pub(super) fn login(ctx: &egui::Context, client_id: &str) -> Result<Spotify> {
     let authorize = format!(
         "{ACCOUNTS}/authorize?response_type=code&client_id={}&scope={}",
         url_encode(client_id),
@@ -142,8 +118,7 @@ impl Spotify {
         })
     }
 
-    /// The tokens to keep for the next run.
-    pub fn tokens(&self) -> Tokens {
+    fn current_tokens(&self) -> Tokens {
         self.tokens.lock().map(|t| t.clone()).unwrap_or_default()
     }
 
@@ -164,7 +139,7 @@ impl Spotify {
 
     /// A working access token, refreshed if it's about to expire.
     fn access(&self, force_refresh: bool) -> Result<String> {
-        let tokens = self.tokens();
+        let tokens = self.current_tokens();
         if !force_refresh && now_secs() + 60 < tokens.expires_at {
             return Ok(tokens.access);
         }
@@ -174,7 +149,7 @@ impl Spotify {
             ("client_id", &tokens.client_id),
         ])?;
         self.store(&body);
-        Ok(self.tokens().access)
+        Ok(self.current_tokens().access)
     }
 
     /// Calls the Web API: `path` is under `/v1` (or a full URL, as in `next` links). Returns
@@ -241,7 +216,7 @@ impl Spotify {
     }
 
     /// The user's playlists, and the albums they saved.
-    pub fn library(&self) -> Result<Vec<AlbumSummary>> {
+    fn load_library(&self) -> Result<Vec<AlbumSummary>> {
         let mut records: Vec<AlbumSummary> = self
             .all("/me/playlists?limit=50", 500)?
             .iter()
@@ -256,7 +231,7 @@ impl Spotify {
     }
 
     /// An album or playlist by its URI, with its tracks.
-    pub fn record(&self, uri: &str) -> Result<(AlbumSummary, Vec<Track>)> {
+    fn load_record(&self, uri: &str) -> Result<(AlbumSummary, Vec<Track>)> {
         let (kind, id) = split_uri(uri)?;
         let path = match kind {
             Kind::Album => format!("/albums/{id}"),
@@ -295,7 +270,7 @@ impl Spotify {
 
     /// The Spotify album that matches `album` (by title and artist), with its track URIs
     /// in the order of `album`'s tracks.
-    pub fn find_album(
+    fn find_album(
         &self,
         title: &str,
         artist: &str,
@@ -324,7 +299,7 @@ impl Spotify {
 
     /// The Spotify URI of each track (by ISRC, else by title and artist), for records that
     /// Spotify can't play as a whole: they're played as a queue of these.
-    pub fn find_tracks(&self, tracks: &[Track]) -> Result<Vec<Option<String>>> {
+    fn find_tracks(&self, tracks: &[Track]) -> Result<Vec<Option<String>>> {
         let mut uris = Vec::with_capacity(tracks.len());
         for t in tracks {
             let q = if t.isrc.is_empty() {
@@ -456,6 +431,57 @@ impl Spotify {
             None,
         )
         .map(drop)
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(err: Error) -> Self {
+        match err {
+            Error::LoggedOut => Self::LoggedOut,
+            other => Self::Other(other.to_string()),
+        }
+    }
+}
+
+impl Account for Spotify {
+    fn service(&self) -> Service {
+        Service::Spotify
+    }
+
+    fn tokens(&self) -> Tokens {
+        self.current_tokens()
+    }
+
+    fn library(&self) -> std::result::Result<Vec<AlbumSummary>, Failure> {
+        Ok(self.load_library()?)
+    }
+
+    fn record(&self, uri: &str) -> std::result::Result<(AlbumSummary, Vec<Track>), Failure> {
+        Ok(self.load_record(uri)?)
+    }
+
+    fn remote(&self) -> Option<Box<dyn Remote>> {
+        Some(Box::new(self.clone()))
+    }
+
+    /// The Spotify album that matches an album, or each song of a playlist (not for huge
+    /// ones: that's a call per song). Nothing if it's known already.
+    fn find(&self, album: &Album) -> std::result::Result<Option<Found>, Failure> {
+        let known =
+            album.info.spotify.is_some() || album.tracks.iter().all(|t| t.spotify.is_some());
+        if known {
+            return Ok(None);
+        }
+        let info = &album.info;
+        Ok(match info.kind {
+            Kind::Album => self
+                .find_album(&info.title, &info.artist.name, &album.tracks)?
+                .map(|(uri, songs)| (Some(uri), songs)),
+            Kind::Playlist if album.tracks.len() <= MAX_SONGS_TO_FIND => {
+                Some((None, self.find_tracks(&album.tracks)?))
+            }
+            Kind::Playlist => None,
+        })
     }
 }
 

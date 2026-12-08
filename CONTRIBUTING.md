@@ -33,6 +33,7 @@ or everything at once (needs [Trunk](https://trunkrs.dev/) for the web build): `
 
 - **Add a language:** in `src/ui/i18n.rs`, add a variant to `Lang`, a `Texts` constant with the translations, and list it in `Lang::ALL`, `Lang::name` and `Lang::texts`.
 - **Add a color theme:** in `src/ui/theme.rs`, add a variant to `Theme`, its colors in `Theme::scheme`, list it in `Theme::ALL`, and add its name to `themes` in every language in `src/ui/i18n.rs`.
+- **Add a music service with accounts:** in `src/services/`, a module whose account implements `Account` (and `Remote`, if the service can play records on the user's devices), then its variant in `Service` (`src/services/account.rs`) with its arms in the `match`es there, and its hint in `Texts::service_hint`.
 - **Change the icon:** edit `examples/make_icon.rs` and run `cargo run --example make_icon`; it rewrites the icons in `assets/`.
 
 ## Releases

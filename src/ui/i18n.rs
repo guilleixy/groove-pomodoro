@@ -5,6 +5,7 @@
 
 use crate::domain::pomodoro::Phase;
 use crate::platform::sound::SoundTheme;
+use crate::services::account::Service;
 use crate::ui::prefs::Layout;
 use crate::ui::theme::Theme;
 
@@ -117,8 +118,8 @@ pub struct Texts {
     pub spotify_connected: &'static str,
     pub spotify_waiting: &'static str,
     pub tidal_hint: &'static str,
-    /// Opening a TIDAL record without a TIDAL account.
-    pub tidal_needed: &'static str,
+    /// Opening a record of a service that isn't connected; `%s` stands for its name.
+    pub connect_needed: &'static str,
     /// In the order of [`SoundTheme::ALL`].
     pub sound_themes: [&'static str; 5],
     pub no_player: &'static str,
@@ -160,6 +161,14 @@ impl Texts {
     pub fn theme_name(&self, theme: Theme) -> &'static str {
         let index = Theme::ALL.iter().position(|&t| t == theme).unwrap_or(0);
         self.themes[index]
+    }
+
+    /// What connecting `service` brings, for its row in the settings.
+    pub fn service_hint(&self, service: Service) -> &'static str {
+        match service {
+            Service::Spotify => self.spotify_hint,
+            Service::Tidal => self.tidal_hint,
+        }
     }
 
     pub fn phase(&self, phase: Phase) -> &'static str {
@@ -224,7 +233,7 @@ const ES: Texts = Texts {
     spotify_connected: "Conectado:",
     spotify_waiting: "esperando al navegador…",
     tidal_hint: "Tus playlists y álbumes guardados de TIDAL aparecen al elegir disco, y se abren los enlaces de TIDAL que pegues. La app de TIDAL sigue al temporizador a través de los controles multimedia del sistema.",
-    tidal_needed: "Conecta TIDAL en los ajustes para abrir sus playlists y álbumes.",
+    connect_needed: "Conecta %s en los ajustes para abrir sus discos.",
     sound_themes: ["Campana", "Cuenco", "Marimba", "Cristal", "Retro"],
     no_player: "no suena nada",
     layout: "Diseño",
@@ -294,7 +303,7 @@ const EN: Texts = Texts {
     spotify_connected: "Connected:",
     spotify_waiting: "waiting for the browser…",
     tidal_hint: "Your TIDAL playlists and saved albums show up when picking a record, and pasted TIDAL links open. The TIDAL app follows the timer through the system's media controls.",
-    tidal_needed: "Connect TIDAL in the settings to open its playlists and albums.",
+    connect_needed: "Connect %s in the settings to open its records.",
     sound_themes: ["Bell", "Bowl", "Marimba", "Glass", "Retro"],
     no_player: "nothing playing",
     layout: "Layout",
@@ -364,7 +373,7 @@ const FR: Texts = Texts {
     spotify_connected: "Connecté :",
     spotify_waiting: "en attente du navigateur…",
     tidal_hint: "Tes playlists et albums enregistrés sur TIDAL apparaissent au moment de choisir un disque, et les liens TIDAL collés s'ouvrent. L'app TIDAL suit le minuteur grâce aux commandes multimédia du système.",
-    tidal_needed: "Connecte TIDAL dans les réglages pour ouvrir ses playlists et albums.",
+    connect_needed: "Connecte %s dans les réglages pour ouvrir ses disques.",
     sound_themes: ["Cloche", "Bol", "Marimba", "Cristal", "Rétro"],
     no_player: "rien en lecture",
     layout: "Disposition",
@@ -441,7 +450,7 @@ const DE: Texts = Texts {
     spotify_connected: "Verbunden:",
     spotify_waiting: "warte auf den Browser…",
     tidal_hint: "Deine TIDAL-Playlists und gespeicherten Alben erscheinen bei der Auswahl einer Platte, und eingefügte TIDAL-Links öffnen sich. Die TIDAL-App folgt dem Timer über die Mediensteuerung des Systems.",
-    tidal_needed: "Verbinde TIDAL in den Einstellungen, um seine Playlists und Alben zu öffnen.",
+    connect_needed: "Verbinde %s in den Einstellungen, um seine Platten zu öffnen.",
     sound_themes: ["Glocke", "Klangschale", "Marimba", "Glas", "Retro"],
     no_player: "es läuft nichts",
     layout: "Ansicht",
@@ -518,7 +527,7 @@ const IT: Texts = Texts {
     spotify_connected: "Connesso:",
     spotify_waiting: "in attesa del browser…",
     tidal_hint: "Le tue playlist e gli album salvati su TIDAL compaiono quando scegli un disco, e i link TIDAL incollati si aprono. L'app TIDAL segue il timer tramite i controlli multimediali del sistema.",
-    tidal_needed: "Connetti TIDAL nelle impostazioni per aprire le sue playlist e i suoi album.",
+    connect_needed: "Connetti %s nelle impostazioni per aprire i suoi dischi.",
     sound_themes: [
         "Campana",
         "Campana tibetana",
@@ -601,7 +610,7 @@ const PT: Texts = Texts {
     spotify_connected: "Ligado:",
     spotify_waiting: "à espera do navegador…",
     tidal_hint: "As tuas playlists e álbuns guardados no TIDAL aparecem ao escolher um disco, e os links do TIDAL que colares abrem-se. A app do TIDAL segue o temporizador através dos controlos multimédia do sistema.",
-    tidal_needed: "Liga o TIDAL nas definições para abrir as suas playlists e álbuns.",
+    connect_needed: "Liga %s nas definições para abrir os seus discos.",
     sound_themes: ["Sino", "Taça", "Marimba", "Cristal", "Retro"],
     no_player: "nada a tocar",
     layout: "Aspeto",

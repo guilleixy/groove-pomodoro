@@ -107,6 +107,7 @@ src/
 │   ├── task.rs          Requests in flight, polled every frame
 │   ├── http.rs          GETs on the desktop and on the web (JSONP)
 │   ├── deezer.rs        Deezer API: album search, albums and playlists
+│   ├── account.rs       The services with accounts, and the Account port they implement
 │   ├── oauth.rs         Logging in to a service in the browser (PKCE, local address)
 │   ├── spotify.rs       Spotify Web API: login, library, playback and queue
 │   └── tidal.rs         TIDAL API: login, library, albums and playlists
@@ -120,7 +121,7 @@ src/
     │   ├── header.rs    Top row / custom title bar, window resizing
     │   ├── timer_page.rs  Clock, controls, now playing, spinning record
     │   ├── album_page.rs  Picking music: search, your library, what's playing
-    │   ├── records.rs   Loading records from Deezer, links, Spotify, TIDAL or the player
+    │   ├── records.rs   Loading records from Deezer, links, the connected services or the player
     │   └── settings_page.rs
     ├── widgets/         Custom-painted widgets and the settings form
     ├── chameleon.rs     Colors from the album cover (Chameleon, Mosaic and Cover layouts)

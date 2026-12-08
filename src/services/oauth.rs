@@ -187,20 +187,6 @@ fn respond(stream: &mut std::net::TcpStream, status: &str, body: &str) {
     stream.write_all(response.as_bytes()).ok();
 }
 
-/// Runs `job` on a thread of its own, for the UI to poll.
-pub fn spawn<T: Send + 'static, E: std::fmt::Display>(
-    ctx: &egui::Context,
-    job: impl FnOnce() -> Result<T, E> + Send + 'static,
-) -> super::task::Pending<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let ctx = ctx.clone();
-    std::thread::spawn(move || {
-        tx.send(job().map_err(|e| e.to_string())).ok();
-        ctx.request_repaint();
-    });
-    super::task::Pending(rx)
-}
-
 /// A client id built in from the environment at build time (see `build.rs`), if it's set.
 pub fn built_in(id: Option<&'static str>) -> Option<&'static str> {
     id.map(str::trim).filter(|id| !id.is_empty())

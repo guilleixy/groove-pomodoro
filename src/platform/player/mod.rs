@@ -95,10 +95,6 @@ impl Link {
 
     /// Reach a player through a service's API (Spotify, on every device) instead of the
     /// media controls.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(dead_code, reason = "the web reaches no service's player")
-    )]
     pub fn set_remote(&self, remote: Option<Box<dyn Remote>>) {
         self.0.set_remote(remote);
     }

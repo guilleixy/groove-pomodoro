@@ -9,12 +9,11 @@
 //! here blocks: run them off the UI thread.
 
 use std::collections::HashMap;
-use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use super::task::Pending;
+use super::account::{Account, Failure, Service, Tokens};
 use crate::domain::links::url_encode;
 use crate::domain::record::{AlbumSummary, Artist, Kind, Track, id_of};
 use crate::services::oauth::{self, now_secs};
@@ -33,21 +32,6 @@ const BATCH: usize = 20;
 /// The client id built into the app (from `GROOVE_TIDAL_CLIENT_ID`, see `build.rs`), if any.
 pub fn client_id() -> Option<&'static str> {
     oauth::built_in(option_env!("GROOVE_TIDAL_CLIENT_ID"))
-}
-
-/// What's kept between runs to stay logged in.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-#[serde(default)]
-pub struct Tokens {
-    pub client_id: String,
-    pub access: String,
-    pub refresh: String,
-    /// Unix time, in seconds, when `access` stops working.
-    pub expires_at: u64,
-    /// The account's name, to show it.
-    pub user: String,
-    /// The account's country: TIDAL's catalog depends on it.
-    pub country: String,
 }
 
 /// A logged-in account. Clones share the tokens.
@@ -82,18 +66,7 @@ fn token_request(pairs: &[(&str, &str)]) -> Result<Value> {
 }
 
 /// Logs in: opens TIDAL's login page in the browser and waits for the user to come back.
-pub fn login(ctx: &egui::Context, client_id: &str) -> Pending<Tidal> {
-    let (tx, rx) = channel();
-    let (ctx, client_id) = (ctx.clone(), client_id.to_owned());
-    std::thread::spawn(move || {
-        let result = login_blocking(&ctx, &client_id);
-        tx.send(result.map_err(|e| e.to_string())).ok();
-        ctx.request_repaint();
-    });
-    Pending(rx)
-}
-
-fn login_blocking(ctx: &egui::Context, client_id: &str) -> Result<Tidal> {
+pub(super) fn login(ctx: &egui::Context, client_id: &str) -> Result<Tidal> {
     let authorize = format!(
         "{AUTHORIZE}?response_type=code&client_id={}&scope={}",
         url_encode(client_id),
@@ -159,13 +132,12 @@ impl Tidal {
         })
     }
 
-    /// The tokens to keep for the next run.
-    pub fn tokens(&self) -> Tokens {
+    fn current_tokens(&self) -> Tokens {
         self.tokens.lock().map(|t| t.clone()).unwrap_or_default()
     }
 
     fn country(&self) -> String {
-        let country = self.tokens().country;
+        let country = self.current_tokens().country;
         if country.is_empty() {
             "US".to_owned()
         } else {
@@ -187,7 +159,7 @@ impl Tidal {
     }
 
     fn access(&self, force_refresh: bool) -> Result<String> {
-        let tokens = self.tokens();
+        let tokens = self.current_tokens();
         if !force_refresh && now_secs() + 60 < tokens.expires_at {
             return Ok(tokens.access);
         }
@@ -197,7 +169,7 @@ impl Tidal {
             ("client_id", &tokens.client_id),
         ])?;
         self.store(&body);
-        Ok(self.tokens().access)
+        Ok(self.current_tokens().access)
     }
 
     /// GETs `path`, under `/v2` (or a full URL).
@@ -250,7 +222,7 @@ impl Tidal {
     }
 
     /// The user's playlists (theirs and the ones they saved), and the albums they saved.
-    pub fn library(&self) -> Result<Vec<AlbumSummary>> {
+    fn load_library(&self) -> Result<Vec<AlbumSummary>> {
         let country = url_encode(&self.country());
         let (refs, mut included) = self.all(
             "/userCollectionPlaylists/me/relationships/items",
@@ -315,7 +287,7 @@ impl Tidal {
     }
 
     /// An album or playlist by its URI (`tidal:album:…`, `tidal:playlist:…`), with its songs.
-    pub fn record(&self, uri: &str) -> Result<(AlbumSummary, Vec<Track>)> {
+    fn load_record(&self, uri: &str) -> Result<(AlbumSummary, Vec<Track>)> {
         let (kind, id) = split_uri(uri)?;
         let country = url_encode(&self.country());
         let base = match kind {
@@ -347,6 +319,33 @@ impl Tidal {
             .map(|t| track(t, &included))
             .collect();
         Ok((info, tracks))
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(err: Error) -> Self {
+        match err {
+            Error::LoggedOut => Self::LoggedOut,
+            Error::Other(message) => Self::Other(message),
+        }
+    }
+}
+
+impl Account for Tidal {
+    fn service(&self) -> Service {
+        Service::Tidal
+    }
+
+    fn tokens(&self) -> Tokens {
+        self.current_tokens()
+    }
+
+    fn library(&self) -> std::result::Result<Vec<AlbumSummary>, Failure> {
+        Ok(self.load_library()?)
+    }
+
+    fn record(&self, uri: &str) -> std::result::Result<(AlbumSummary, Vec<Track>), Failure> {
+        Ok(self.load_record(uri)?)
     }
 }
 

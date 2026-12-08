@@ -1,79 +1,119 @@
-//! Getting a record to groove with, from anywhere: a search, a pasted link, the user's Spotify
-//! or TIDAL library, or whatever the player is playing. And, with Spotify connected, finding the
-//! record on Spotify so the player can be told to play it.
+//! Getting a record to groove with, from anywhere: a search, a pasted link, the user's
+//! libraries in the connected services, or whatever the player is playing. And finding the
+//! record in a service that can play it on the user's devices (Spotify).
+
+use std::sync::Arc;
 
 use super::{GrooveApp, Page};
 use crate::domain::links::Link;
 use crate::domain::playback::Playing;
 use crate::domain::record::{Album, AlbumSummary, Track, simplify};
+use crate::services::account::{Account, Failure, Found, Service};
 use crate::services::deezer;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::services::spotify::{self, Spotify};
-use crate::services::task::Pending;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::services::tidal::{self, Tidal};
+use crate::services::task::{Pending, spawn};
 
-/// Spotify is asked for each song of a playlist from elsewhere: not for huge ones.
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_SONGS_TO_FIND: usize = 150;
+/// A record with its tracks.
+type Loaded = (AlbumSummary, Vec<Track>);
 
-/// The record on Spotify: the album or playlist to play it as, and each song's URI.
-type Found = (Option<String>, Vec<Option<String>>);
+/// A music service the user can connect, and its account if it is.
+pub(super) struct Connection {
+    pub service: Service,
+    pub account: Option<Arc<dyn Account>>,
+    pub login: Option<Pending<Arc<dyn Account>, Failure>>,
+    /// The user's playlists and saved albums.
+    pub library: Option<Vec<AlbumSummary>>,
+    pub library_request: Option<Pending<Vec<AlbumSummary>, Failure>>,
+    /// Whether the login kept from the last run was looked for.
+    restored: bool,
+}
 
-/// Requests about records, in flight.
-#[derive(Default)]
+impl Connection {
+    fn new(service: Service) -> Self {
+        Self {
+            service,
+            account: None,
+            login: None,
+            library: None,
+            library_request: None,
+            restored: false,
+        }
+    }
+}
+
+/// Requests about records, in flight, and the connected services.
 pub(super) struct Records {
     /// A pasted Deezer link, before its tracks load.
     link: Option<Pending<AlbumSummary>>,
     /// A Deezer record whose tracks are loading.
     deezer: Option<(AlbumSummary, Pending<Vec<Track>>)>,
-    /// A Spotify record loading, with its tracks.
-    #[cfg(not(target_arch = "wasm32"))]
-    spotify: Option<Pending<(AlbumSummary, Vec<Track>)>>,
-    /// A TIDAL record loading, with its tracks.
-    #[cfg(not(target_arch = "wasm32"))]
-    tidal: Option<Pending<(AlbumSummary, Vec<Track>)>>,
+    /// A record of a connected service loading, with its tracks.
+    loading: Option<(Service, Pending<Loaded, Failure>)>,
     /// Searching for the album that's playing.
     finding_playing: Option<Pending<Vec<AlbumSummary>>>,
     /// What the player was doing when the user asked to groove with it: the timer picks
     /// up from there once the record loads.
     adopt: Option<Playing>,
-    /// Finding the loaded record (by its URI) on Spotify.
-    found: Option<(String, Pending<Found>)>,
+    /// Finding the loaded record (by its URI) in the service that plays it.
+    found: Option<(String, Pending<Option<Found>, Failure>)>,
+    /// One per service, in the order of [`Service::ALL`].
+    pub connections: Vec<Connection>,
+    /// Whether the player sync was handed a service's player (or none), and whose.
+    remote_sent: bool,
+    remote_service: Option<Service>,
+}
 
-    #[cfg(not(target_arch = "wasm32"))]
-    pub account: Option<Spotify>,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub login: Option<Pending<Spotify>>,
-    /// Whether the player sync has been given the current account.
-    #[cfg(not(target_arch = "wasm32"))]
-    account_sent: bool,
-    /// The user's Spotify playlists and saved albums.
-    pub library: Option<Vec<AlbumSummary>>,
-    pub library_request: Option<Pending<Vec<AlbumSummary>>>,
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub tidal_account: Option<Tidal>,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub tidal_login: Option<Pending<Tidal>>,
-    /// The user's TIDAL playlists and saved albums.
-    pub tidal_library: Option<Vec<AlbumSummary>>,
-    pub tidal_library_request: Option<Pending<Vec<AlbumSummary>>>,
+impl Default for Records {
+    fn default() -> Self {
+        Self {
+            link: None,
+            deezer: None,
+            loading: None,
+            finding_playing: None,
+            adopt: None,
+            found: None,
+            connections: Service::ALL.into_iter().map(Connection::new).collect(),
+            remote_sent: false,
+            remote_service: None,
+        }
+    }
 }
 
 impl Records {
     pub fn busy(&self) -> bool {
-        let spotify = {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                self.spotify.is_some() || self.tidal.is_some()
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                false
-            }
-        };
-        spotify || self.link.is_some() || self.deezer.is_some() || self.finding_playing.is_some()
+        self.link.is_some()
+            || self.deezer.is_some()
+            || self.loading.is_some()
+            || self.finding_playing.is_some()
+    }
+
+    /// Whether any library is loading.
+    pub fn loading_library(&self) -> bool {
+        self.connections.iter().any(|c| c.library_request.is_some())
+    }
+
+    /// Whether any service is connected.
+    pub fn connected(&self) -> bool {
+        self.connections.iter().any(|c| c.account.is_some())
+    }
+
+    fn connection(&mut self, service: Service) -> Option<&mut Connection> {
+        self.connections.iter_mut().find(|c| c.service == service)
+    }
+
+    fn account(&self, service: Service) -> Option<Arc<dyn Account>> {
+        self.connections
+            .iter()
+            .find(|c| c.service == service)?
+            .account
+            .clone()
+    }
+
+    /// The connected account whose service can play records on the user's devices.
+    fn player_account(&self) -> Option<Arc<dyn Account>> {
+        self.connections
+            .iter()
+            .filter_map(|c| c.account.clone())
+            .find(|a| a.remote().is_some())
     }
 }
 
@@ -81,115 +121,83 @@ impl GrooveApp {
     /// Load `info`'s tracks and make it the record.
     pub(super) fn pick(&mut self, ctx: &egui::Context, info: AlbumSummary) {
         self.error = None;
-        if info.uri.starts_with("spotify:") {
-            #[cfg(not(target_arch = "wasm32"))]
-            self.load_spotify(ctx, info.uri);
-            return;
-        }
-        if info.uri.starts_with("tidal:") {
-            #[cfg(not(target_arch = "wasm32"))]
-            self.load_tidal(ctx, info.uri);
+        if let Some(service) = Service::of_uri(&info.uri) {
+            self.load_from(ctx, service, info.uri);
             return;
         }
         let pending = deezer::tracks(ctx, &info);
         self.records.deezer = Some((info, pending));
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn load_spotify(&mut self, ctx: &egui::Context, uri: String) {
-        let Some(account) = self.records.account.clone() else {
-            self.error = Some(self.prefs.lang.texts().spotify_hint.to_owned());
+    /// Load the record `uri` of `service`, which has to be connected.
+    fn load_from(&mut self, ctx: &egui::Context, service: Service, uri: String) {
+        let Some(account) = self.records.account(service) else {
+            self.records.adopt = None;
+            self.error = Some(
+                self.prefs
+                    .lang
+                    .texts()
+                    .connect_needed
+                    .replace("%s", service.name()),
+            );
             return;
         };
-        self.records.spotify = Some(spotify::spawn(ctx, move || account.record(&uri)));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn load_tidal(&mut self, ctx: &egui::Context, uri: String) {
-        let Some(account) = self.records.tidal_account.clone() else {
-            self.error = Some(self.prefs.lang.texts().tidal_needed.to_owned());
-            return;
-        };
-        self.records.tidal = Some(spotify::spawn(ctx, move || account.record(&uri)));
+        self.records.loading = Some((service, spawn(ctx, move || account.record(&uri))));
     }
 
     /// Open what a pasted link points to.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(
-            clippy::needless_pass_by_value,
-            reason = "Spotify links need the desktop app"
-        )
-    )]
     pub(super) fn open_link(&mut self, ctx: &egui::Context, link: Link) {
         self.error = None;
         match link {
             Link::Deezer(kind, id) => self.records.link = Some(deezer::record(ctx, kind, id)),
-            #[cfg(not(target_arch = "wasm32"))]
-            Link::Spotify(uri) => self.load_spotify(ctx, uri),
-            #[cfg(target_arch = "wasm32")]
-            Link::Spotify(_) => {
-                self.error = Some(self.prefs.lang.texts().spotify_hint.to_owned());
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            Link::Tidal(uri) => self.load_tidal(ctx, uri),
-            #[cfg(target_arch = "wasm32")]
-            Link::Tidal(_) => {
-                self.error = Some(self.prefs.lang.texts().tidal_needed.to_owned());
+            Link::Uri(uri) => {
+                if let Some(service) = Service::of_uri(&uri) {
+                    self.load_from(ctx, service, uri);
+                }
             }
         }
     }
 
-    /// Make whatever the player is playing the record, picking up where it is.
+    /// Make whatever the player is playing the record, picking up where it is: the album or
+    /// playlist it plays from if its service is connected, else the album found by name.
     pub(super) fn groove_playing(&mut self, ctx: &egui::Context) {
         let Some(playing) = self.playing.clone() else {
             return;
         };
         self.error = None;
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(context) = playing
-            .context_uri
-            .clone()
-            .filter(|uri| uri.starts_with("spotify:album:") || uri.starts_with("spotify:playlist:"))
-        {
-            if self.records.account.is_some() {
-                self.load_spotify(ctx, context);
-                self.records.adopt = Some(playing);
-                return;
-            }
+        let context = playing.context_uri.clone().and_then(|uri| {
+            let record = matches!(uri.split(':').nth(1), Some("album" | "playlist"));
+            let service = Service::of_uri(&uri)?;
+            (record && self.records.account(service).is_some()).then_some((service, uri))
+        });
+        if let Some((service, uri)) = context {
+            self.load_from(ctx, service, uri);
+        } else {
+            let query = format!("{} {}", playing.artist, playing.album);
+            self.records.finding_playing = Some(deezer::search_albums(ctx, query.trim()));
         }
-        let query = format!("{} {}", playing.artist, playing.album);
-        self.records.finding_playing = Some(deezer::search_albums(ctx, query.trim()));
         self.records.adopt = Some(playing);
     }
 
-    /// Ask Spotify and TIDAL for the user's playlists and saved albums.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Ask every connected service for the user's playlists and saved albums.
     pub(super) fn load_library(&mut self, ctx: &egui::Context) {
-        if let Some(account) = self.records.account.clone() {
-            self.records.library_request = Some(spotify::spawn(ctx, move || account.library()));
-        }
-        self.load_tidal_library(ctx);
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn load_tidal_library(&mut self, ctx: &egui::Context) {
-        if let Some(account) = self.records.tidal_account.clone() {
-            self.records.tidal_library_request =
-                Some(spotify::spawn(ctx, move || account.library()));
+        for connection in &mut self.records.connections {
+            if let Some(account) = connection.account.clone() {
+                connection.library_request = Some(spawn(ctx, move || account.library()));
+            }
         }
     }
 
     /// Check on every request about records.
     pub(super) fn poll_records(&mut self, ctx: &egui::Context) {
         let t = self.prefs.lang.texts();
-        let failed = |err: String| Some(format!("{} ({err})", t.connection_error));
+        let failed = |err: &dyn std::fmt::Display| Some(format!("{} ({err})", t.connection_error));
 
         if let Some(result) = self.records.link.as_ref().and_then(Pending::poll) {
             self.records.link = None;
             match result {
                 Ok(info) => self.pick(ctx, info),
-                Err(err) => self.error = failed(err),
+                Err(err) => self.error = failed(&err),
             }
         }
         if let Some((info, pending)) = &self.records.deezer {
@@ -198,18 +206,20 @@ impl GrooveApp {
                 self.records.deezer = None;
                 match result {
                     Ok(tracks) => self.set_record(ctx, info, tracks),
-                    Err(err) => self.error = failed(err),
+                    Err(err) => self.error = failed(&err),
                 }
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(result) = self.records.spotify.as_ref().and_then(Pending::poll) {
-            self.records.spotify = None;
-            match result {
-                Ok((info, tracks)) => self.set_record(ctx, info, tracks),
-                Err(err) => {
-                    self.records.adopt = None;
-                    self.error = failed(err);
+        if let Some((service, pending)) = &self.records.loading {
+            if let Some(result) = pending.poll() {
+                let service = *service;
+                self.records.loading = None;
+                match result {
+                    Ok((info, tracks)) => self.set_record(ctx, info, tracks),
+                    Err(err) => {
+                        self.records.adopt = None;
+                        self.failed_in(service, &err);
+                    }
                 }
             }
         }
@@ -239,23 +249,34 @@ impl GrooveApp {
                 self.error = Some(t.not_found_playing.to_owned());
             }
         }
-        if let Some(result) = self
-            .records
-            .library_request
-            .as_ref()
-            .and_then(Pending::poll)
-        {
-            self.records.library_request = None;
-            match result {
-                Ok(records) => self.records.library = Some(records),
-                Err(err) => self.error = failed(err),
+        let mut failures = Vec::new();
+        for connection in &mut self.records.connections {
+            if let Some(result) = connection.library_request.as_ref().and_then(Pending::poll) {
+                connection.library_request = None;
+                match result {
+                    Ok(records) => connection.library = Some(records),
+                    Err(err) => failures.push((connection.service, err)),
+                }
             }
         }
+        for (service, err) in failures {
+            self.failed_in(service, &err);
+        }
         self.poll_found();
-        #[cfg(not(target_arch = "wasm32"))]
-        self.poll_account(ctx);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.poll_tidal_account(ctx);
+        self.poll_accounts(ctx);
+    }
+
+    /// Show what went wrong with `service`; if it logged the user out, disconnect it.
+    fn failed_in(&mut self, service: Service, err: &Failure) {
+        if *err == Failure::LoggedOut {
+            self.disconnect(service);
+        }
+        let t = self.prefs.lang.texts();
+        self.error = Some(format!(
+            "{} ({}: {err})",
+            t.connection_error,
+            service.name()
+        ));
     }
 
     /// Make `info` with `tracks` the record, and go back to the timer.
@@ -276,41 +297,17 @@ impl GrooveApp {
         self.album = Some(album);
         self.error = None;
         self.page = Page::Timer;
-        #[cfg(not(target_arch = "wasm32"))]
-        self.find_on_spotify(ctx);
-        #[cfg(target_arch = "wasm32")]
-        let _: &egui::Context = ctx;
+        self.find_to_play(ctx);
     }
 
-    /// With Spotify connected, find the record there, so the player can be told to play it.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn find_on_spotify(&mut self, ctx: &egui::Context) {
-        use crate::domain::record::Kind;
-
-        let Some(album) = &self.album else {
+    /// Find the record in the connected service that can play it on the user's devices.
+    fn find_to_play(&mut self, ctx: &egui::Context) {
+        let (Some(album), Some(account)) = (&self.album, self.records.player_account()) else {
             return;
         };
-        let known =
-            album.info.spotify.is_some() || album.tracks.iter().all(|t| t.spotify.is_some());
-        if known {
-            return;
-        }
-        if let Some(account) = self.records.account.clone() {
-            let (info, tracks) = (album.info.clone(), album.tracks.clone());
-            let job = move || -> Result<Found, spotify::Error> {
-                match info.kind {
-                    Kind::Album => Ok(account
-                        .find_album(&info.title, &info.artist.name, &tracks)?
-                        .map(|(uri, songs)| (Some(uri), songs))
-                        .unwrap_or_default()),
-                    Kind::Playlist if tracks.len() <= MAX_SONGS_TO_FIND => {
-                        Ok((None, account.find_tracks(&tracks)?))
-                    }
-                    Kind::Playlist => Ok((None, Vec::new())),
-                }
-            };
-            self.records.found = Some((album.info.uri(), spotify::spawn(ctx, job)));
-        }
+        let album_for_job = album.clone();
+        let job = spawn(ctx, move || account.find(&album_for_job));
+        self.records.found = Some((album.info.uri(), job));
     }
 
     fn poll_found(&mut self) {
@@ -322,7 +319,7 @@ impl GrooveApp {
         };
         let uri = uri.clone();
         self.records.found = None;
-        let (Ok((context, songs)), Some(album)) = (result, self.album.as_mut()) else {
+        let (Ok(Some((context, songs))), Some(album)) = (result, self.album.as_mut()) else {
             return;
         };
         // The user may have picked another record meanwhile.
@@ -339,132 +336,73 @@ impl GrooveApp {
         }
     }
 
-    /// Start logging in to Spotify in the browser.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn connect_spotify(&mut self, ctx: &egui::Context) {
-        if let Some(client_id) = spotify::client_id() {
-            self.records.login = Some(spotify::login(ctx, client_id));
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn disconnect_spotify(&mut self) {
-        self.records.account = None;
-        self.records.login = None;
-        self.records.library = None;
-        self.records.account_sent = false;
-        self.prefs.spotify = spotify::Tokens::default();
-    }
-
-    /// The login in progress, the account kept from the last run, and handing the account
-    /// to the player sync; and keeping the tokens (Spotify renews them) to save them.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn poll_account(&mut self, ctx: &egui::Context) {
-        if let Some(result) = self.records.login.as_ref().and_then(Pending::poll) {
-            self.records.login = None;
-            match result {
-                Ok(account) => {
-                    self.records.account = Some(account);
-                    self.records.account_sent = false;
-                    self.load_library(ctx);
-                    self.find_on_spotify(ctx);
-                }
-                Err(err) => self.error = Some(err),
-            }
-        }
-        if self.records.account.is_none() && self.records.login.is_none() {
-            self.records.account = Spotify::from_tokens(self.prefs.spotify.clone());
-            self.records.account_sent = false;
-        }
-        if let Some(account) = &self.records.account {
-            let tokens = account.tokens();
-            if tokens != self.prefs.spotify {
-                self.prefs.spotify = tokens;
-            }
-        }
-        if !self.records.account_sent {
-            if let Some(link) = &self.player {
-                link.set_remote(
-                    self.records
-                        .account
-                        .clone()
-                        .map(|a| Box::new(a) as Box<dyn crate::domain::playback::Remote>),
-                );
-                self.records.account_sent = true;
-            }
-        }
-    }
-}
-
-impl GrooveApp {
-    /// Start logging in to TIDAL in the browser.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn connect_tidal(&mut self, ctx: &egui::Context) {
-        if let Some(client_id) = tidal::client_id() {
-            self.records.tidal_login = Some(tidal::login(ctx, client_id));
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn disconnect_tidal(&mut self) {
-        self.records.tidal_account = None;
-        self.records.tidal_login = None;
-        self.records.tidal_library = None;
-        self.prefs.tidal = tidal::Tokens::default();
-    }
-
-    /// TIDAL records and the library loading, the login in progress and the account kept
-    /// from the last run; and keeping the tokens (TIDAL renews them) to save them.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn poll_tidal_account(&mut self, ctx: &egui::Context) {
-        let t = self.prefs.lang.texts();
-        let logged_out = |err: &str| err == tidal::Error::LoggedOut.to_string();
-        if let Some(result) = self.records.tidal.as_ref().and_then(Pending::poll) {
-            self.records.tidal = None;
-            match result {
-                Ok((info, tracks)) => self.set_record(ctx, info, tracks),
-                Err(err) => {
-                    if logged_out(&err) {
-                        self.disconnect_tidal();
-                    }
-                    self.error = Some(format!("{} (TIDAL: {err})", t.connection_error));
-                }
-            }
-        }
-        if let Some(result) = self
-            .records
-            .tidal_library_request
-            .as_ref()
-            .and_then(Pending::poll)
+    /// Start logging in to `service` in the browser.
+    pub(super) fn connect(&mut self, ctx: &egui::Context, service: Service) {
+        if let (Some(client_id), Some(connection)) =
+            (service.client_id(), self.records.connection(service))
         {
-            self.records.tidal_library_request = None;
-            match result {
-                Ok(records) => self.records.tidal_library = Some(records),
-                Err(err) => {
-                    if logged_out(&err) {
-                        self.disconnect_tidal();
+            connection.login = Some(service.login(ctx, client_id));
+        }
+    }
+
+    pub(super) fn disconnect(&mut self, service: Service) {
+        if let Some(connection) = self.records.connection(service) {
+            *connection = Connection {
+                restored: true,
+                ..Connection::new(service)
+            };
+        }
+        self.prefs.accounts.remove(&service);
+    }
+
+    /// The logins in progress and the ones kept from the last run; keeping the tokens (the
+    /// services renew them) to save them; and handing the player sync the player of the
+    /// service that has one.
+    fn poll_accounts(&mut self, ctx: &egui::Context) {
+        let mut logged_in = false;
+        let mut failed = None;
+        for connection in &mut self.records.connections {
+            let service = connection.service;
+            if let Some(result) = connection.login.as_ref().and_then(Pending::poll) {
+                connection.login = None;
+                match result {
+                    Ok(account) => {
+                        connection.account = Some(account);
+                        logged_in = true;
                     }
-                    self.error = Some(format!("{} (TIDAL: {err})", t.connection_error));
+                    Err(err) => failed = Some(err.to_string()),
+                }
+            }
+            if !connection.restored && connection.login.is_none() {
+                connection.restored = true;
+                connection.account = self
+                    .prefs
+                    .accounts
+                    .get(&service)
+                    .and_then(|tokens| service.account(tokens.clone()));
+            }
+            if let Some(account) = &connection.account {
+                let tokens = account.tokens();
+                if self.prefs.accounts.get(&service) != Some(&tokens) {
+                    self.prefs.accounts.insert(service, tokens);
                 }
             }
         }
-        if let Some(result) = self.records.tidal_login.as_ref().and_then(Pending::poll) {
-            self.records.tidal_login = None;
-            match result {
-                Ok(account) => {
-                    self.records.tidal_account = Some(account);
-                    self.load_tidal_library(ctx);
-                }
-                Err(err) => self.error = Some(err),
-            }
+        if let Some(err) = failed {
+            self.error = Some(err);
         }
-        if self.records.tidal_account.is_none() && self.records.tidal_login.is_none() {
-            self.records.tidal_account = Tidal::from_tokens(self.prefs.tidal.clone());
+        if logged_in {
+            self.load_library(ctx);
+            self.find_to_play(ctx);
         }
-        if let Some(account) = &self.records.tidal_account {
-            let tokens = account.tokens();
-            if tokens != self.prefs.tidal {
-                self.prefs.tidal = tokens;
+
+        let player = self.records.player_account();
+        let service = player.as_ref().map(|a| a.service());
+        if !self.records.remote_sent || self.records.remote_service != service {
+            if let Some(link) = &self.player {
+                link.set_remote(player.and_then(|a| a.remote()));
+                self.records.remote_sent = true;
+                self.records.remote_service = service;
             }
         }
     }

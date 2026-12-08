@@ -36,10 +36,7 @@ impl GrooveApp {
         }
         ui.add_space(12.0);
 
-        #[cfg(not(target_arch = "wasm32"))]
-        let has_library = self.records.account.is_some() || self.records.tidal_account.is_some();
-        #[cfg(target_arch = "wasm32")]
-        let has_library = false;
+        let has_library = self.records.connected();
         if !has_library && self.music_tab == Tab::Library {
             self.music_tab = Tab::Search;
         }
@@ -47,17 +44,14 @@ impl GrooveApp {
             ui.selectable_value(&mut self.music_tab, Tab::Search, t.tab_search);
             if has_library {
                 let library = ui.selectable_value(&mut self.music_tab, Tab::Library, t.tab_library);
-                #[cfg(not(target_arch = "wasm32"))]
-                if library.clicked()
-                    && self.records.library.is_none()
-                    && self.records.tidal_library.is_none()
-                    && self.records.library_request.is_none()
-                    && self.records.tidal_library_request.is_none()
-                {
+                let loaded = self
+                    .records
+                    .connections
+                    .iter()
+                    .any(|c| c.library.is_some() || c.library_request.is_some());
+                if library.clicked() && !loaded {
                     self.load_library(ui.ctx());
                 }
-                #[cfg(target_arch = "wasm32")]
-                let _: egui::Response = library;
             }
             if crate::platform::player::SUPPORTED && self.prefs.player_sync {
                 ui.selectable_value(&mut self.music_tab, Tab::Playing, t.tab_now);
@@ -78,11 +72,7 @@ impl GrooveApp {
 
     /// A spinner while something loads, and the last error.
     fn status(&self, ui: &mut egui::Ui, p: Palette) {
-        if self.search_request.is_some()
-            || self.records.library_request.is_some()
-            || self.records.tidal_library_request.is_some()
-            || self.records.busy()
-        {
+        if self.search_request.is_some() || self.records.loading_library() || self.records.busy() {
             ui.add(egui::Spinner::new().color(p.ink));
         }
         if let Some(err) = &self.error {
@@ -134,41 +124,35 @@ impl GrooveApp {
         clicked
     }
 
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(clippy::needless_pass_by_ref_mut, reason = "no library on the web")
-    )]
     fn library_tab(&mut self, ui: &mut egui::Ui, p: Palette) -> Option<AlbumSummary> {
         let t = self.prefs.lang.texts();
         if ui
             .add(egui::Button::new(egui::RichText::new(t.refresh).color(p.soft(0.7))).frame(false))
             .clicked()
         {
-            #[cfg(not(target_arch = "wasm32"))]
             self.load_library(ui.ctx());
         }
         self.status(ui, p);
         let current = self.album.as_ref().map(|a| a.info.uri());
-        let libraries = [
-            ("Spotify", &self.records.library),
-            ("TIDAL", &self.records.tidal_library),
-        ];
-        let both = libraries.iter().all(|(_, l)| l.is_some());
+        let libraries: Vec<_> = self
+            .records
+            .connections
+            .iter()
+            .filter_map(|c| Some((c.service.name(), c.library.as_ref()?)))
+            .collect();
+        let several = libraries.len() > 1;
         let mut clicked = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (service, library) in libraries {
-                    let Some(library) = library else {
-                        continue;
-                    };
                     let (playlists, albums): (Vec<_>, Vec<_>) = library
                         .iter()
                         .cloned()
                         .partition(|r| r.kind == Kind::Playlist);
                     for (title, list) in [(t.playlists, &playlists), (t.albums, &albums)] {
                         if !list.is_empty() {
-                            let title = if both {
+                            let title = if several {
                                 format!("{service} · {title}")
                             } else {
                                 title.to_owned()

@@ -65,12 +65,12 @@ pub struct Prefs {
     pub volume: u8,
     /// The instrument the chime is played on.
     pub sound_theme: SoundTheme,
-    /// The Spotify and TIDAL logins, kept to stay logged in. (Stored with the rest of the
+    /// The logins to the music services, kept to stay logged in. (Stored with the rest of the
     /// app's state, in the user's own app data folder.)
-    #[cfg(not(target_arch = "wasm32"))]
-    pub spotify: crate::services::spotify::Tokens,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub tidal: crate::services::tidal::Tokens,
+    pub accounts: std::collections::BTreeMap<
+        crate::services::account::Service,
+        crate::services::account::Tokens,
+    >,
 }
 
 impl Prefs {
@@ -95,10 +95,7 @@ impl Default for Prefs {
             sound: true,
             volume: 70,
             sound_theme: SoundTheme::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            spotify: crate::services::spotify::Tokens::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            tidal: crate::services::tidal::Tokens::default(),
+            accounts: std::collections::BTreeMap::new(),
         }
     }
 }
