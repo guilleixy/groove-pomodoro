@@ -53,7 +53,7 @@ impl GrooveApp {
     /// The Mosaic and Cover layouts: the album cover behind everything, as strong as the text
     /// lets it be.
     fn paint_backdrop(&self, ui: &egui::Ui, p: Palette, backdrop: Backdrop) {
-        let (Some(album), Some(colors)) = (&self.album, &self.cover.colors) else {
+        let (Some(album), Some(colors)) = (&self.album, &self.colors.cover.colors) else {
             return;
         };
         let strength = self.backdrop_strength();

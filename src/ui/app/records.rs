@@ -161,7 +161,7 @@ impl GrooveApp {
     /// Make whatever the player is playing the record, picking up where it is: the album or
     /// playlist it plays from if its service is connected, else the album found by name.
     pub(super) fn groove_playing(&mut self, ctx: &egui::Context) {
-        let Some(playing) = self.playing.clone() else {
+        let Some(playing) = self.player.playing.clone() else {
             return;
         };
         self.error = None;
@@ -399,7 +399,7 @@ impl GrooveApp {
         let player = self.records.player_account();
         let service = player.as_ref().map(|a| a.service());
         if !self.records.remote_sent || self.records.remote_service != service {
-            if let Some(link) = &self.player {
+            if let Some(link) = &self.player.link {
                 link.set_remote(player.and_then(|a| a.remote()));
                 self.records.remote_sent = true;
                 self.records.remote_service = service;

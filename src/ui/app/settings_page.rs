@@ -19,7 +19,7 @@ impl GrooveApp {
                     ui,
                     &mut self.pomodoro,
                     &mut self.prefs,
-                    self.playing.as_ref(),
+                    self.player.playing.as_ref(),
                     &accounts,
                     p,
                 )

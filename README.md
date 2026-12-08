@@ -119,6 +119,8 @@ src/
     ├── app/             The app state and its screens
     │   ├── mod.rs       Frame loop, requests, window title and tray
     │   ├── header.rs    Top row / custom title bar, window resizing
+    │   ├── colors.rs    The colors on screen, fading between theme, cover and phase
+    │   ├── player_sync.rs  Keeping the music player and the timer in step
     │   ├── timer_page.rs  Clock, controls, now playing, spinning record
     │   ├── album_page.rs  Picking music: search, your library, what's playing
     │   ├── records.rs   Loading records from Deezer, links, the connected services or the player

@@ -1,23 +1,21 @@
 //! The app: state, the frame loop and the bits shared by every screen.
 
 mod album_page;
+mod colors;
 mod header;
+mod player_sync;
 mod records;
 mod settings_page;
 mod timer_page;
 
 use std::time::Duration;
 
-use crate::domain::playback::Playing;
 use crate::domain::pomodoro::{Phase, Pomodoro};
-use crate::domain::record::{Album, AlbumSummary};
-use crate::domain::sync;
-use crate::platform::player::{self, Link};
+use crate::domain::record::Album;
 use crate::platform::tray::{Tray, TrayView};
 use crate::services::task::Pending;
-use crate::ui::chameleon::{self, Backdrop, CoverColors};
 use crate::ui::prefs::Prefs;
-use crate::ui::theme::{self, Palette};
+use crate::ui::theme;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
@@ -27,82 +25,34 @@ enum Page {
     Settings,
 }
 
-/// How long the colors take to change (album, theme or phase), in seconds.
-const FADE: f64 = 0.5;
-
-/// The colors of the album cover, for the Chameleon theme and the Mosaic and Cover layouts.
-#[derive(Default)]
-struct Cover {
-    /// The cover they come from.
-    url: String,
-    request: Option<Pending<CoverColors>>,
-    colors: Option<CoverColors>,
-    /// The colors over the backdrop and how strongly it shows (see `CoverColors::backdrop`), and
-    /// the palette and backdrop they were worked out for.
-    backdrop: Option<(Palette, Backdrop, Palette, f32)>,
-}
-
-/// A change of colors on its way.
-#[derive(Clone, Copy)]
-struct Fade {
-    from: Palette,
-    to: Palette,
-    start: f64,
-}
-
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)] // if we add new fields, give them default values when deserializing old state
 pub struct GrooveApp {
     pomodoro: Pomodoro,
     album: Option<Album>,
+    /// The search, kept between runs.
     query: String,
     prefs: Prefs,
 
     #[serde(skip)]
     page: Page,
     #[serde(skip)]
-    focus_search: bool,
-    #[serde(skip)]
-    results: Vec<AlbumSummary>,
-    /// When the pending search should run (debounced typing).
-    #[serde(skip)]
-    search_due: Option<f64>,
-    /// The query of the latest search, to skip repeating it.
-    #[serde(skip)]
-    last_search: String,
-    #[serde(skip)]
-    search_request: Option<Pending<Vec<AlbumSummary>>>,
+    search: album_page::Search,
     #[serde(skip)]
     records: records::Records,
-    #[serde(skip)]
-    music_tab: album_page::Tab,
     #[serde(skip)]
     error: Option<String>,
     #[serde(skip)]
     window_title: String,
-    /// The palette egui is styled with.
     #[serde(skip)]
-    styled: Option<Palette>,
-    /// The palette on screen, fading towards `target_palette`.
-    #[serde(skip)]
-    shown: Option<Palette>,
-    #[serde(skip)]
-    fade: Option<Fade>,
-    #[serde(skip)]
-    cover: Cover,
+    colors: colors::Colors,
     #[serde(skip)]
     tray: Tray,
     /// Current rotation of the background record, in radians.
     #[serde(skip)]
     disc_angle: f32,
-    /// The connection to the music player, while syncing with it.
     #[serde(skip)]
-    player: Option<Link>,
-    /// What the player was doing in the last frame.
-    #[serde(skip)]
-    playing: Option<Playing>,
-    #[serde(skip)]
-    sync: sync::Sync,
+    player: player_sync::PlayerSync,
 }
 
 impl GrooveApp {
@@ -118,117 +68,18 @@ impl GrooveApp {
         }
     }
 
-    /// The colors on screen.
-    fn palette(&self) -> Palette {
-        self.shown.unwrap_or_else(|| self.target_palette())
-    }
-
-    /// The colors of the theme (or the album cover) and phase, before any backdrop.
-    fn base_palette(&self) -> Palette {
-        let phase = self.pomodoro.phase();
-        match (&self.cover.colors, &self.album) {
-            (Some(colors), Some(_)) if self.prefs.layout.cover_colors() => {
-                Palette::from_scheme(&colors.scheme, phase)
-            }
-            _ => Palette::new(self.prefs.theme, phase),
-        }
-    }
-
-    /// The colors to show: the base ones, adjusted to the backdrop if there's one.
-    fn target_palette(&self) -> Palette {
-        let base = self.base_palette();
-        match (self.prefs.layout.backdrop(), self.cover.backdrop) {
-            (Some(backdrop), Some((made_for, b, palette, _)))
-                if (made_for, b) == (base, backdrop) =>
-            {
-                palette
-            }
-            _ => base,
-        }
-    }
-
-    /// How strongly the backdrop shows, from 0 to 1.
-    fn backdrop_strength(&self) -> f32 {
-        self.cover
-            .backdrop
-            .map_or(0.0, |(_, _, _, strength)| strength)
-    }
-
-    /// Fade the colors on screen towards the target ones.
-    fn update_palette(&mut self, ctx: &egui::Context) {
-        if let (Some(backdrop), Some(colors), Some(_)) = (
-            self.prefs.layout.backdrop(),
-            &self.cover.colors,
-            &self.album,
-        ) {
-            let base = self.base_palette();
-            if self.cover.backdrop.map(|(p, b, _, _)| (p, b)) != Some((base, backdrop)) {
-                let phase = self.pomodoro.phase();
-                let (palette, strength) = colors.backdrop(base, backdrop, phase);
-                self.cover.backdrop = Some((base, backdrop, palette, strength));
-            }
-        }
-
-        let target = self.target_palette();
-        let now = ctx.input(|i| i.time);
-        if self.fade.map(|f| f.to) != Some(target) {
-            let from = self.shown.unwrap_or(target);
-            self.fade = Some(Fade {
-                from,
-                to: target,
-                start: now,
-            });
-        }
-        if let Some(fade) = self.fade {
-            let t = ((now - fade.start) / FADE).clamp(0.0, 1.0) as f32;
-            // Ease in and out.
-            let eased = t * t * (3.0 - 2.0 * t);
-            self.shown = Some(fade.from.lerp(fade.to, eased));
-            if t < 1.0 {
-                ctx.request_repaint();
-            }
-        }
-    }
-
-    /// Get the colors of the album's cover, if the theme or the layout use them.
-    fn update_cover(&mut self, ctx: &egui::Context) {
-        if !self.prefs.layout.cover_colors() {
-            return;
-        }
-        let url = self
-            .album
-            .as_ref()
-            .map_or("", |album| album.info.cover_medium.as_str());
-        if url != self.cover.url {
-            self.cover = Cover {
-                url: url.to_owned(),
-                request: (!url.is_empty())
-                    .then(|| chameleon::fetch(ctx, &chameleon::large_cover(url))),
-                ..Cover::default()
-            };
-        }
-        if let Some(result) = self.cover.request.as_ref().and_then(Pending::poll) {
-            self.cover.request = None;
-            match result {
-                Ok(colors) => self.cover.colors = Some(colors),
-                // The theme's colors stay.
-                Err(err) => log::warn!("Can't read the album cover's colors: {err}"),
-            }
-        }
-    }
-
     fn open(&mut self, page: Page) {
         self.page = page;
-        self.focus_search = page == Page::Album;
+        self.search.focus = page == Page::Album;
     }
 
     fn poll_requests(&mut self, ctx: &egui::Context) {
         self.poll_records(ctx);
         let t = self.prefs.lang.texts();
-        if let Some(result) = self.search_request.as_ref().and_then(Pending::poll) {
-            self.search_request = None;
+        if let Some(result) = self.search.request.as_ref().and_then(Pending::poll) {
+            self.search.request = None;
             match result {
-                Ok(albums) => self.results = albums,
+                Ok(albums) => self.search.results = albums,
                 Err(err) => self.error = Some(format!("{} ({err})", t.connection_error)),
             }
         }
@@ -242,35 +93,6 @@ impl GrooveApp {
         self.album
             .as_ref()?
             .track_at(self.pomodoro.album_position()?)
-    }
-
-    /// Keep the music player and the timer in step (see `player::Sync`).
-    fn sync_player(&mut self, ctx: &egui::Context) {
-        if !self.prefs.player_sync || !player::SUPPORTED {
-            self.player = None;
-            self.playing = None;
-            self.sync = sync::Sync::default();
-            return;
-        }
-        let link = self.player.get_or_insert_with(|| Link::start(ctx));
-        let players = link.players();
-        let last = self.playing.as_ref().map(|p| p.id.as_str());
-        let chosen = sync::choose(&players, self.album.as_ref(), last).cloned();
-        self.playing = chosen;
-        let commands = self.sync.update(
-            ctx.input(|i| i.time),
-            &mut self.pomodoro,
-            self.album.as_ref(),
-            self.playing.as_ref(),
-        );
-        if let Some(playing) = &self.playing {
-            for command in commands {
-                link.send(&playing.id, command);
-            }
-        }
-        if self.sync.is_busy() {
-            ctx.request_repaint_after(Duration::from_millis(200));
-        }
     }
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
@@ -359,9 +181,9 @@ impl eframe::App for GrooveApp {
         self.update_cover(ctx);
         self.update_palette(ctx);
         let palette = self.palette();
-        if self.styled != Some(palette) {
+        if self.colors.styled != Some(palette) {
             theme::apply(ctx, palette);
-            self.styled = Some(palette);
+            self.colors.styled = Some(palette);
         }
         self.update_window_title(ctx);
         self.update_tray(ctx);
