@@ -60,7 +60,7 @@ Connecting Spotify needs a Client ID from a Spotify app of your own (Spotify's W
 
 1. Log in at <https://developer.spotify.com/dashboard> with an account that has **Premium** and click **Create app**.
 2. Add `http://127.0.0.1:43117/callback` as a **Redirect URI** (exactly so: Spotify doesn't take `localhost`), tick **Web API**, and save.
-3. Copy the app's **Client ID**. Either paste it in the app (Settings → Spotify → Client ID), or build the app with it: set the `GROOVE_SPOTIFY_CLIENT_ID` environment variable when building: `GROOVE_SPOTIFY_CLIENT_ID=<id> cargo build --release`.
+3. Copy the app's **Client ID**. Either paste it in the app (Settings → Spotify → Client ID), or build the app with it: copy `.env.example` to `.env` (git ignores it) and set `GROOVE_SPOTIFY_CLIENT_ID` there, or set that environment variable. The release workflow takes it from the repository variable of the same name.
 4. While the Spotify app is in *Development mode*, only the accounts you add in its **User Management** (up to five) can log in.
 
 The Client ID isn't secret: the app logs in with PKCE, which needs no client secret. Spotify only works in the desktop app (it logs in through a local address).

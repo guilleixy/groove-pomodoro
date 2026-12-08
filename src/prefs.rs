@@ -79,7 +79,10 @@ impl Prefs {
     pub fn spotify_client_id(&self) -> Option<String> {
         let own = self.spotify_client_id.trim();
         if own.is_empty() {
-            crate::spotify::BUILT_IN_CLIENT_ID.map(str::to_owned)
+            crate::spotify::BUILT_IN_CLIENT_ID
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
         } else {
             Some(own.to_owned())
         }

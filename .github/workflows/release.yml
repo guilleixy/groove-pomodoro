@@ -13,6 +13,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The Spotify app the releases log in with (Settings → Secrets and variables → Actions →
+  # Variables). Not a secret: it shows in the login page's address. Unset: users paste their own.
+  GROOVE_SPOTIFY_CLIENT_ID: ${{ vars.GROOVE_SPOTIFY_CLIENT_ID }}
 
 jobs:
   build:
