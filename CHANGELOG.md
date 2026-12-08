@@ -6,6 +6,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- The Windows executable has its icon and version information.
+- Code signing policy, to sign the Windows releases through SignPath Foundation.
+
 ### Changed
 
 - Fonts: Krona One replaces Panchang, and Outfit now comes from its open source release. Both are under the SIL Open Font License, so they're included in the repository and no download step is needed to build.
