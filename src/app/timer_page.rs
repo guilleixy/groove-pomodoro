@@ -194,7 +194,6 @@ impl GrooveApp {
             groove::cycle_dots(ui, filled, total, p.ink);
             ui.add_space(gap);
 
-            // Controls: reset · play · skip
             let (row, _) =
                 ui.allocate_exact_size(vec2(width.min(220.0), play_size), egui::Sense::hover());
             let play = Rect::from_center_size(row.center(), Vec2::splat(play_size));

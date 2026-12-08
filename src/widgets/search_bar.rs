@@ -18,7 +18,6 @@ pub fn search_bar(ui: &mut egui::Ui, query: &mut String, hint: &str, focus: bool
     if focus {
         response.request_focus();
     }
-    // Underline
     let r = response.rect;
     ui.painter().hline(
         r.x_range(),

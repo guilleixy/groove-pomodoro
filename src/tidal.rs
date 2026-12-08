@@ -366,7 +366,6 @@ fn with_include(url: &str, include: &str) -> String {
     }
 }
 
-/// The ids of the resources of type `kind` among `refs`.
 fn ids(refs: &[Value], kind: &str) -> Vec<String> {
     refs.iter()
         .filter(|r| r["type"] == kind)
@@ -385,7 +384,6 @@ fn split_uri(uri: &str) -> Result<(Kind, &str)> {
     }
 }
 
-/// The names of the artists of `resource`, among `included`.
 fn artists(resource: &Value, included: &Included) -> String {
     related(resource, "artists", included)
         .iter()
@@ -408,7 +406,6 @@ fn cover(resource: &Value, included: &Included, size: u64) -> String {
         .to_owned()
 }
 
-/// An album or playlist resource.
 fn summary(resource: &Value, kind: Kind, included: &Included) -> Option<AlbumSummary> {
     let id = resource["id"].as_str()?;
     let attributes = &resource["attributes"];
@@ -434,7 +431,6 @@ fn summary(resource: &Value, kind: Kind, included: &Included) -> Option<AlbumSum
     })
 }
 
-/// A track resource.
 fn track(resource: &Value, included: &Included) -> Track {
     let attributes = &resource["attributes"];
     let title = attributes["title"].as_str().unwrap_or_default();

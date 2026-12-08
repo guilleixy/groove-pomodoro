@@ -408,7 +408,6 @@ impl GrooveApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_tidal_account(&mut self, ctx: &egui::Context) {
         let t = self.prefs.lang.texts();
-        // A login TIDAL no longer takes: connect again from the settings.
         let logged_out = |err: &str| err == tidal::Error::LoggedOut.to_string();
         if let Some(result) = self.records.tidal.as_ref().and_then(Pending::poll) {
             self.records.tidal = None;
