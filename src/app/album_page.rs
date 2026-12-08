@@ -11,7 +11,6 @@ use crate::widgets::search_bar::{SearchInput, search_bar};
 
 /// Seconds to wait after the last keystroke before searching.
 const SEARCH_DEBOUNCE: f64 = 0.35;
-/// Shorter queries don't search.
 const MIN_QUERY_CHARS: usize = 2;
 
 impl GrooveApp {
@@ -93,7 +92,6 @@ impl GrooveApp {
         self.last_search = query.to_owned();
         self.error = None;
         if query.chars().count() < MIN_QUERY_CHARS {
-            // Too short to be useful: clear instead of searching.
             self.results.clear();
             self.search_request = None;
         } else {

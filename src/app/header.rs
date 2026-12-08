@@ -9,7 +9,6 @@ use crate::widgets::groove::{self, WindowButton};
 /// Width of the invisible border that resizes the window (we draw our own title bar).
 const RESIZE_EDGE: f32 = 6.0;
 
-/// A header button.
 pub(super) enum Icon {
     Glyph(&'static str),
     Back,

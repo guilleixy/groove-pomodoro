@@ -38,7 +38,6 @@ pub const SUPPORTED: bool = cfg!(any(
     target_os = "linux"
 ));
 
-/// Something to tell the player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Play,
@@ -49,7 +48,6 @@ pub enum Command {
     Seek(f64),
 }
 
-/// What the player is doing.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Playing {
     /// Which player it is, to send it commands (unique among the open players).
@@ -161,7 +159,6 @@ mod native {
     /// What the players said, and when.
     type Shared = Arc<Mutex<(Vec<Playing>, Instant)>>;
 
-    /// A message for the background thread.
     enum Msg {
         /// Send a command to the player with this id.
         Command(String, Command),

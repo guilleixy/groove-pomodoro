@@ -54,7 +54,6 @@ pub struct CoverColors {
 pub enum Backdrop {
     /// Flat tiles in the cover's swatches.
     Mosaic,
-    /// The cover itself.
     Cover,
 }
 

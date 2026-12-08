@@ -34,7 +34,7 @@ serde_json = "1"
 # Detects the system language for the default UI language:
 sys-locale = "0.3"
 
-# You only need serde if you want app persistence:
+# The saved app state and the Deezer responses:
 serde = { version = "1.0.219", features = ["derive"] }
 
 # Tests that the saved app state (RON, written by eframe) loads again:
@@ -123,11 +123,11 @@ cloned_instead_of_copied = "warn"
 dbg_macro = "warn"
 debug_assert_with_mut_call = "warn"
 derive_partial_eq_without_eq = "warn"
-disallowed_macros = "warn"                  # See clippy.toml
-disallowed_methods = "warn"                 # See clippy.toml
-disallowed_names = "warn"                   # See clippy.toml
-disallowed_script_idents = "warn"           # See clippy.toml
-disallowed_types = "warn"                   # See clippy.toml
+disallowed_macros = "warn"
+disallowed_methods = "warn"
+disallowed_names = "warn"
+disallowed_script_idents = "warn"
+disallowed_types = "warn"
 doc_include_without_cfg  = "warn"
 doc_link_with_quotes = "warn"
 doc_markdown = "warn"
@@ -263,5 +263,5 @@ wildcard_dependencies = "warn"
 wildcard_imports = "warn"
 zero_sized_map_values = "warn"
 
-manual_range_contains = "allow"       # this is better on 'allow'
-map_unwrap_or = "allow"               # this is better on 'allow'
+manual_range_contains = "allow"
+map_unwrap_or = "allow"

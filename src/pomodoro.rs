@@ -1,4 +1,3 @@
-/// The phase the pomodoro is currently in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum Phase {
     Work,

@@ -46,7 +46,6 @@ struct Fade {
     start: f64,
 }
 
-/// We derive Deserialize/Serialize so we can persist app state on shutdown.
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)] // if we add new fields, give them default values when deserializing old state
 pub struct GrooveApp {
@@ -101,7 +100,6 @@ pub struct GrooveApp {
 }
 
 impl GrooveApp {
-    /// Called once before the first frame.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Lets `egui::Image` load album covers from URLs.
         egui_extras::install_image_loaders(&cc.egui_ctx);
@@ -336,7 +334,6 @@ impl eframe::App for GrooveApp {
         [0.0; 4]
     }
 
-    /// Called by the framework to save state before shutdown.
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, self);
     }

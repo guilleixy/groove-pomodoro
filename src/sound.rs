@@ -9,7 +9,6 @@ use std::f32::consts::TAU;
 
 use crate::pomodoro::Phase;
 
-/// Which chime to play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chime {
     /// Focus is over: a bright rising arpeggio.
@@ -55,7 +54,6 @@ pub enum SoundTheme {
     Retro,
 }
 
-/// How a theme sounds.
 struct Voice {
     /// (frequency ratio, loudness, decay time in seconds).
     partials: &'static [(f32, f32, f32)],

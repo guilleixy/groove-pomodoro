@@ -15,7 +15,6 @@ const NARROW: f32 = 420.0;
 /// The width of the labels when they're beside their controls.
 const LABEL_WIDTH: f32 = 130.0;
 
-/// The space between two settings.
 const ROW_GAP: f32 = 14.0;
 
 /// One setting: its label, and its controls beside it (wrapping onto more lines if they
