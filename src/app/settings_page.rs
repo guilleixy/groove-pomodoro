@@ -13,7 +13,12 @@ impl GrooveApp {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                crate::widgets::settings::settings_ui(ui, &mut self.pomodoro, &mut self.prefs);
+                crate::widgets::settings::settings_ui(
+                    ui,
+                    &mut self.pomodoro,
+                    &mut self.prefs,
+                    self.playing.as_ref(),
+                );
             });
     }
 }

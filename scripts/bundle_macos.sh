@@ -58,6 +58,8 @@ cat >"$app/Contents/Info.plist" <<EOF
     <string>10.13</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Groove Pomodoro plays, pauses and follows Spotify and Music to keep them in step with the timer.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>

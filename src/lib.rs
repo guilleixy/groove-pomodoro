@@ -3,6 +3,7 @@
 mod app;
 mod i18n;
 mod music;
+mod player;
 mod pomodoro;
 mod prefs;
 mod theme;

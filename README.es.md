@@ -12,7 +12,8 @@
 ## Funciones
 
 - **Enfoque a la medida del álbum.** Busca cualquier álbum (con la API pública de Deezer) y el disco marca el ritmo: se reparte en bloques de más o menos tu duración de enfoque (un álbum de 50 min con 25 min de enfoque → 2 bloques), cortando al final de una canción para que una pausa nunca deje un tema a medias.
-- **Sigue el groove.** Ves la canción que toca, su progreso y el álbum entero como una barra con un trozo por canción. Clica una canción para saltar a ella y cuadrarlo con tu reproductor.
+- **Sigue el groove.** Ves la canción que toca, su progreso y el álbum entero como una barra con un trozo por canción. Clica una canción para saltar a ella.
+- **Sincronizado con tu reproductor.** El temporizador y el reproductor que uses (Spotify, TIDAL, Apple Music, YouTube Music en el navegador…) van a la par, en los dos sentidos: empieza o pausa el enfoque y la música empieza o se pausa, las pausas la paran y clicar una canción lleva el reproductor a ella. Pausa la música, salta una canción o muévete por ella en el reproductor y el temporizador la sigue. Va por los controles multimedia del sistema, así que no hay que conectar ninguna cuenta. «Abrir en…» busca el álbum en tu servicio. En macOS solo se pueden sincronizar Spotify y Música (macOS no deja a las apps controlar otros reproductores).
 - **Vinilo que gira.** La portada gira como un disco detrás del reloj mientras te concentras (o elige el diseño minimalista).
 - **También pomodoro clásico.** Enfoque, pausas corta y larga, rondas y encadenar fases configurables. Sin álbum funciona como un pomodoro normal.
 - **El contador fuera de la ventana.** En la barra de menús de macOS, o como icono con los minutos en la bandeja de Windows.
@@ -80,7 +81,7 @@ Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee 
 
 ## Privacidad
 
-Groove Pomodoro no recoge ningún dato. Las búsquedas de álbumes van a la API de Deezer. Ver [PRIVACY.md](PRIVACY.md) (en inglés).
+Groove Pomodoro no recoge ningún dato. Las búsquedas de álbumes van a la API de Deezer, y lo que suena en tu reproductor solo se lee en tu ordenador. Ver [PRIVACY.md](PRIVACY.md) (en inglés).
 
 ## Licencia
 

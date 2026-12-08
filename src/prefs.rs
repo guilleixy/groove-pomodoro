@@ -25,6 +25,8 @@ pub struct Prefs {
     pub layout: Layout,
     /// Show the countdown in the menu bar (macOS) / notification area (Windows).
     pub tray_timer: bool,
+    /// Keep the music player in step with the timer (see `player`).
+    pub player_sync: bool,
 }
 
 impl Default for Prefs {
@@ -34,6 +36,7 @@ impl Default for Prefs {
             theme: Theme::default(),
             layout: Layout::default(),
             tray_timer: true,
+            player_sync: true,
         }
     }
 }

@@ -8,6 +8,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Sync with the music player (Spotify, TIDAL, Apple Music, a browser…), both ways, through the system's media controls: the focus timer plays and pauses the music, breaks pause it, and picking a song takes the player to it; playing, pausing, changing songs or seeking in the player moves the timer. On by default, in Settings → Music player. On macOS it works with Spotify and Music only.
 - "Open in…" under the album, to find it in Spotify, Apple Music, TIDAL, YouTube Music or Deezer.
 
 ## [0.3.0] - 2026-12-08

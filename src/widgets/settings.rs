@@ -3,11 +3,17 @@
 use egui::{Color32, Response, Sense, Stroke, vec2};
 
 use crate::i18n::Lang;
+use crate::player::{self, Playing};
 use crate::pomodoro::{Pomodoro, Settings};
 use crate::prefs::{Layout, Prefs};
 use crate::theme::Theme;
 
-pub fn settings_ui(ui: &mut egui::Ui, pomo: &mut Pomodoro, prefs: &mut Prefs) {
+pub fn settings_ui(
+    ui: &mut egui::Ui,
+    pomo: &mut Pomodoro,
+    prefs: &mut Prefs,
+    playing: Option<&Playing>,
+) {
     let t = prefs.lang.texts();
     let ink = ui.visuals().text_color();
     let fresh = pomo.is_fresh() && !pomo.is_running();
@@ -48,6 +54,27 @@ pub fn settings_ui(ui: &mut egui::Ui, pomo: &mut Pomodoro, prefs: &mut Prefs) {
             if cfg!(any(target_os = "windows", target_os = "macos")) {
                 ui.label(t.tray_timer);
                 ui.checkbox(&mut prefs.tray_timer, "");
+                ui.end_row();
+            }
+
+            if player::SUPPORTED {
+                ui.label(t.player_sync).on_hover_text(t.player_sync_hint);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut prefs.player_sync, "")
+                        .on_hover_text(t.player_sync_hint);
+                    if prefs.player_sync {
+                        let status = playing.map_or_else(
+                            || t.no_player.to_owned(),
+                            |p| format!("{} · {}", p.app, p.title),
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(status).color(ink.gamma_multiply(0.6)),
+                            )
+                            .truncate(),
+                        );
+                    }
+                });
                 ui.end_row();
             }
 

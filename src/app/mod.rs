@@ -8,6 +8,7 @@ mod timer_page;
 use std::time::Duration;
 
 use crate::music::{Album, AlbumSummary, Pending, Track};
+use crate::player::{self, Link, Playing};
 use crate::pomodoro::{Phase, Pomodoro};
 use crate::prefs::Prefs;
 use crate::theme::{self, Palette, Theme};
@@ -57,6 +58,14 @@ pub struct GrooveApp {
     /// Current rotation of the background record, in radians.
     #[serde(skip)]
     disc_angle: f32,
+    /// The connection to the music player, while syncing with it.
+    #[serde(skip)]
+    player: Option<Link>,
+    /// What the player was doing in the last frame.
+    #[serde(skip)]
+    playing: Option<Playing>,
+    #[serde(skip)]
+    sync: player::Sync,
 }
 
 impl GrooveApp {
@@ -125,6 +134,30 @@ impl GrooveApp {
             .track_at(self.pomodoro.album_position()?)
     }
 
+    /// Keep the music player and the timer in step (see `player::Sync`).
+    fn sync_player(&mut self, ctx: &egui::Context) {
+        if !self.prefs.player_sync || !player::SUPPORTED {
+            self.player = None;
+            self.playing = None;
+            self.sync = player::Sync::default();
+            return;
+        }
+        let link = self.player.get_or_insert_with(|| Link::start(ctx));
+        self.playing = link.now();
+        let commands = self.sync.update(
+            ctx.input(|i| i.time),
+            &mut self.pomodoro,
+            self.album.as_ref(),
+            self.playing.as_ref(),
+        );
+        for command in commands {
+            link.send(command);
+        }
+        if self.sync.is_busy() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+    }
+
     fn update_window_title(&mut self, ctx: &egui::Context) {
         let mut title = self.pomodoro.remaining_text();
         if let (Some((i, _)), Some(album)) = (self.current_track(), &self.album) {
@@ -190,6 +223,7 @@ impl eframe::App for GrooveApp {
                 egui::UserAttentionType::Informational,
             ));
         }
+        self.sync_player(ctx);
         if self.pomodoro.is_running() {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
