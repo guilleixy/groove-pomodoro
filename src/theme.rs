@@ -4,11 +4,14 @@ use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
 
-use crate::chameleon::{contrast, mix};
+use crate::chameleon::{contrast, luminance, mix};
 use crate::pomodoro::Phase;
 
 /// The contrast text needs on its background (WCAG AA for normal text).
 pub const READABLE: f32 = 4.5;
+
+/// The contrast a fill needs on the background to show as one.
+const SHOWS: f32 = 1.3;
 
 const fn hex(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
@@ -174,6 +177,48 @@ impl Palette {
         }
         mix(self.bg, color, amount.max(0.0))
     }
+
+    /// The fill of the controls that hold no text: a checkbox's box, a slider's rail and
+    /// knob. Like [`Self::readable_fill`] of the ink, unless the ink is too close to the
+    /// background for any of it to be mixed in (Sunset and Bubblegum while focusing): then
+    /// the background is taken away from the ink (darker under light ink), so the control
+    /// shows and a check mark in the ink stands out on it.
+    fn mark_fill(self, amount: f32) -> Color32 {
+        if self.ink_reads() {
+            self.readable_fill(self.ink, amount)
+        } else {
+            self.away_from_ink((amount + 0.18).min(0.5))
+        }
+    }
+
+    /// Behind the selected option (a tone, a layout) and selected text, both in the ink:
+    /// the accent, as far as the text still reads on it; or, where that wouldn't stand out
+    /// from the background (the ink too close to it, or the accent), the background taken
+    /// away from the ink.
+    fn selected_fill(self) -> Color32 {
+        let accent = self.readable_fill(self.accent, 0.7);
+        if self.ink_reads() && contrast(accent, self.bg) >= SHOWS {
+            accent
+        } else {
+            self.away_from_ink(0.45)
+        }
+    }
+
+    /// Whether text in the ink reads well (WCAG AA) on the background.
+    fn ink_reads(self) -> bool {
+        contrast(self.bg, self.ink) >= READABLE
+    }
+
+    /// The background mixed by `amount` with black under light ink (white under dark ink),
+    /// which sets it apart from the background and makes text in the ink read better on it.
+    fn away_from_ink(self, amount: f32) -> Color32 {
+        let away = if luminance(self.ink) > luminance(self.bg) {
+            Color32::BLACK
+        } else {
+            Color32::WHITE
+        };
+        mix(self.bg, away, amount)
+    }
 }
 
 const KRONA: &str = "krona-one";
@@ -267,8 +312,7 @@ pub fn apply(ctx: &egui::Context, p: Palette) {
         v.extreme_bg_color = p.readable_fill(p.ink, 0.1);
         v.faint_bg_color = p.readable_fill(p.ink, 0.05);
         v.hyperlink_color = p.ink;
-        // Behind the selected option and selected text, both in the ink.
-        v.selection.bg_fill = p.readable_fill(p.accent, 0.7);
+        v.selection.bg_fill = p.selected_fill();
         v.selection.stroke = Stroke::new(1.5, p.ink);
         v.text_cursor.stroke = Stroke::new(2.0, p.ink);
 
@@ -282,7 +326,7 @@ pub fn apply(ctx: &egui::Context, p: Palette) {
             (&mut w.active, 0.3, 1.5),
             (&mut w.open, 0.2, 1.0),
         ] {
-            state.bg_fill = p.readable_fill(p.ink, fill.max(0.12));
+            state.bg_fill = p.mark_fill(fill.max(0.12));
             state.weak_bg_fill = p.readable_fill(p.ink, fill);
             state.bg_stroke = if outline > 0.0 {
                 Stroke::new(outline, p.ink)
@@ -316,6 +360,39 @@ mod tests {
     }
 
     #[test]
+    fn the_selected_option_shows() {
+        for p in palettes() {
+            let shows = contrast(p.selected_fill(), p.bg);
+            assert!(
+                shows >= 1.3,
+                "selected option on {:?}: contrast {shows:.2}",
+                p.bg
+            );
+        }
+    }
+
+    #[test]
+    fn checkboxes_and_sliders_show() {
+        for p in palettes() {
+            let mark = p.mark_fill(0.12);
+            let shows = contrast(mark, p.bg);
+            assert!(
+                shows >= 1.15,
+                "box and rail on {:?}: contrast {shows:.2}",
+                p.bg
+            );
+            // The check mark, in the ink, on the box: no harder to see than the text is.
+            let check = contrast(mark, p.ink);
+            let text = contrast(p.bg, p.ink);
+            assert!(
+                check >= READABLE.min(text) - 0.05,
+                "check mark on {:?}: contrast {check:.2}",
+                p.bg
+            );
+        }
+    }
+
+    #[test]
     fn controls_keep_their_text_readable() {
         for p in palettes() {
             // A few built-in focus palettes are below AA themselves: then no worse than that.
@@ -324,7 +401,7 @@ mod tests {
                 ("button", p.readable_fill(p.ink, 0.12)),
                 ("pressed button", p.readable_fill(p.ink, 0.3)),
                 ("field", p.readable_fill(p.ink, 0.1)),
-                ("selected option", p.readable_fill(p.accent, 0.7)),
+                ("selected option", p.selected_fill()),
             ] {
                 let ratio = contrast(fill, p.ink);
                 assert!(ratio >= needed, "{what} on {:?}: contrast {ratio:.2}", p.bg);

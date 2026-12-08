@@ -277,9 +277,10 @@ fn swatch(ui: &mut egui::Ui, colors: [Color32; 3], selected: bool, ink: Color32)
         );
     }
 
+    // Centered in the ring: the middle dot at its center.
     let r = 7.0;
     for (i, color) in colors.into_iter().enumerate() {
-        let c = rect.left_center() + vec2(11.0 + i as f32 * 12.0, 0.0);
+        let c = rect.center() + vec2((i as f32 - 1.0) * 12.0, 0.0);
         painter.circle_filled(c, r, color);
         painter.circle_stroke(c, r, Stroke::new(1.0, ink.gamma_multiply(0.3)));
     }

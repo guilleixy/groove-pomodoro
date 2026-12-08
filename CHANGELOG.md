@@ -21,6 +21,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Player sync reacts at once on Windows and Linux: players report their changes (play, pause, song, position) and the app no longer waits for its next check. On macOS it still checks every second.
 - Player sync with playlists matches songs by title and artist, since a playlist's songs come from many albums.
 - Player sync follows the player that plays the chosen album, even when another one (a video in the browser) is the system's current player or is playing too. Commands go to that player.
+- Sunset and Bubblegum: while focusing, checkboxes, sliders and the selected tone and layout show (they were the color of the background), and the check mark stands out. In the long breaks of several themes the selected option stands out more too.
+- The theme swatches are centered in their ring.
 
 ### Fixed
 

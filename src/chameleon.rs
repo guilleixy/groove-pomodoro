@@ -463,7 +463,7 @@ fn linear_to_srgb(v: f32) -> u8 {
 }
 
 /// WCAG relative luminance.
-fn luminance(c: Color32) -> f32 {
+pub fn luminance(c: Color32) -> f32 {
     0.2126 * srgb_to_linear(c.r()) + 0.7152 * srgb_to_linear(c.g()) + 0.0722 * srgb_to_linear(c.b())
 }
 
