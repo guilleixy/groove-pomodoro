@@ -7,7 +7,7 @@
 
 [Read in English](README.md)
 
-<p align="center"><img src="docs/screenshot.png" width="320" alt="Groove Pomodoro"></p>
+<p align="center"><img src="docs/demo.gif" width="360" alt="Groove Pomodoro: buscar un álbum, elegirlo y poner en marcha el reloj mientras gira el disco"></p>
 
 ## Funciones
 

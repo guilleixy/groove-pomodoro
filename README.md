@@ -7,7 +7,7 @@
 
 [Leer en español](README.es.md)
 
-<p align="center"><img src="docs/screenshot.png" width="320" alt="Groove Pomodoro"></p>
+<p align="center"><img src="docs/demo.gif" width="360" alt="Groove Pomodoro: searching for an album, picking it and starting the timer while the record spins"></p>
 
 ## Features
 
