@@ -112,7 +112,7 @@ fn album_row(
     // The selected album gets a soft background and a dot on the right (drawn: the fonts
     // have no "●").
     let fill = if selected {
-        p.soft(0.12)
+        p.tint(0.12)
     } else {
         Color32::TRANSPARENT
     };
@@ -150,7 +150,7 @@ fn album_row(
         .interact(egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.hovered() {
-        ui.painter().rect_filled(response.rect, 10.0, p.soft(0.08));
+        ui.painter().rect_filled(response.rect, 10.0, p.tint(0.08));
     }
     if selected {
         let dot = response.rect.right_center() - vec2(14.0, 0.0);

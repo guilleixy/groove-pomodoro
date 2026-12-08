@@ -20,7 +20,7 @@ use egui::Color32;
 
 use crate::music::Pending;
 use crate::pomodoro::Phase;
-use crate::theme::{Palette, Scheme};
+use crate::theme::{Palette, READABLE, Scheme};
 
 /// The cover is analyzed at this size (pixels per side).
 pub const SAMPLE: u32 = 48;
@@ -34,9 +34,6 @@ const READABLE_ON_COVER: f32 = 7.0;
 
 /// How faded text can get over a cover backdrop, in percent of the ink.
 const MIN_SOFT_ON_COVER: u8 = 85;
-
-/// The contrast text needs on its background (WCAG AA for normal text).
-const READABLE: f32 = 4.5;
 
 /// Everything the app takes from a cover.
 #[derive(Clone, Debug, PartialEq, Eq)]

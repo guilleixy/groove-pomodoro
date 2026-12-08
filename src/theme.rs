@@ -4,7 +4,11 @@ use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle};
 
+use crate::chameleon::{contrast, mix};
 use crate::pomodoro::Phase;
+
+/// The contrast text needs on its background (WCAG AA for normal text).
+pub const READABLE: f32 = 4.5;
 
 const fn hex(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
@@ -145,10 +149,30 @@ impl Palette {
         }
     }
 
-    /// The ink color, faded.
+    /// The ink color faded by `amount`, for secondary text: never so faded that it stops
+    /// reading well on the background (WCAG AA), nor under `min_soft`.
     pub fn soft(self, amount: f32) -> Color32 {
-        self.ink
-            .gamma_multiply(amount.max(f32::from(self.min_soft) / 100.0))
+        let mut amount = amount.max(f32::from(self.min_soft) / 100.0).min(1.0);
+        while amount < 1.0 && contrast(mix(self.bg, self.ink, amount), self.bg) < READABLE {
+            amount += 0.05;
+        }
+        self.ink.gamma_multiply(amount.min(1.0))
+    }
+
+    /// The ink color faded by `amount`, for the fills behind text and for lines (unlike
+    /// `soft`, it can get as faint as asked, so text in its own ink stays readable on it).
+    pub fn tint(self, amount: f32) -> Color32 {
+        self.ink.gamma_multiply(amount)
+    }
+
+    /// `color` mixed into the background, as strongly as `amount` but no more than lets text
+    /// in the ink still read well on it.
+    fn readable_fill(self, color: Color32, amount: f32) -> Color32 {
+        let mut amount = amount;
+        while amount > 0.0 && contrast(mix(self.bg, color, amount), self.ink) < READABLE {
+            amount -= 0.05;
+        }
+        mix(self.bg, color, amount.max(0.0))
     }
 }
 
@@ -237,31 +261,81 @@ pub fn apply(ctx: &egui::Context, p: Palette) {
         v.override_text_color = Some(p.ink);
         v.panel_fill = p.bg;
         v.window_fill = p.bg;
-        v.window_stroke = Stroke::new(1.0, p.soft(0.3));
+        v.window_stroke = Stroke::new(1.0, p.tint(0.3));
         v.window_shadow = egui::Shadow::NONE;
         v.popup_shadow = egui::Shadow::NONE;
-        v.extreme_bg_color = p.soft(0.1);
-        v.faint_bg_color = p.soft(0.05);
+        v.extreme_bg_color = p.readable_fill(p.ink, 0.1);
+        v.faint_bg_color = p.readable_fill(p.ink, 0.05);
         v.hyperlink_color = p.ink;
-        v.selection.bg_fill = p.accent.gamma_multiply(0.7);
+        // Behind the selected option and selected text, both in the ink.
+        v.selection.bg_fill = p.readable_fill(p.accent, 0.7);
         v.selection.stroke = Stroke::new(1.5, p.ink);
         v.text_cursor.stroke = Stroke::new(2.0, p.ink);
 
+        // Buttons and fields: a fill faint enough for their text to read well, and an outline
+        // when hovered or pressed (where a stronger fill could make the text unreadable).
         let w = &mut v.widgets;
-        for (state, fill) in [
-            (&mut w.noninteractive, 0.0_f32),
-            (&mut w.inactive, 0.12),
-            (&mut w.hovered, 0.2),
-            (&mut w.active, 0.3),
-            (&mut w.open, 0.2),
+        for (state, fill, outline) in [
+            (&mut w.noninteractive, 0.0_f32, 0.0),
+            (&mut w.inactive, 0.12, 0.0),
+            (&mut w.hovered, 0.2, 1.0),
+            (&mut w.active, 0.3, 1.5),
+            (&mut w.open, 0.2, 1.0),
         ] {
-            state.bg_fill = p.soft(fill.max(0.12));
-            state.weak_bg_fill = p.soft(fill);
-            state.bg_stroke = Stroke::NONE;
+            state.bg_fill = p.readable_fill(p.ink, fill.max(0.12));
+            state.weak_bg_fill = p.readable_fill(p.ink, fill);
+            state.bg_stroke = if outline > 0.0 {
+                Stroke::new(outline, p.ink)
+            } else {
+                Stroke::NONE
+            };
             state.fg_stroke = Stroke::new(1.5, p.ink);
             state.corner_radius = CornerRadius::same(12);
             state.expansion = 0.0;
         }
-        w.noninteractive.bg_stroke = Stroke::new(1.0, p.soft(0.2));
+        w.noninteractive.bg_stroke = Stroke::new(1.0, p.tint(0.2));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every theme and phase, plus the same palettes as they are over a cover backdrop (where
+    /// faded text stays strong, see `min_soft`).
+    fn palettes() -> Vec<Palette> {
+        let mut all = Vec::new();
+        for theme in Theme::ALL {
+            for phase in [Phase::Work, Phase::ShortBreak, Phase::LongBreak] {
+                let p = Palette::new(theme, phase);
+                all.push(p);
+                all.push(Palette { min_soft: 85, ..p });
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn controls_keep_their_text_readable() {
+        for p in palettes() {
+            // A few built-in focus palettes are below AA themselves: then no worse than that.
+            let needed = READABLE.min(contrast(p.bg, p.ink)) - 0.05;
+            for (what, fill) in [
+                ("button", p.readable_fill(p.ink, 0.12)),
+                ("pressed button", p.readable_fill(p.ink, 0.3)),
+                ("field", p.readable_fill(p.ink, 0.1)),
+                ("selected option", p.readable_fill(p.accent, 0.7)),
+            ] {
+                let ratio = contrast(fill, p.ink);
+                assert!(ratio >= needed, "{what} on {:?}: contrast {ratio:.2}", p.bg);
+            }
+            let soft = mix(p.bg, p.ink, f32::from(p.soft(0.6).a()) / 255.0);
+            let ratio = contrast(soft, p.bg);
+            assert!(
+                ratio >= needed - 0.1,
+                "faded text on {:?}: contrast {ratio:.2}",
+                p.bg
+            );
+        }
+    }
 }
