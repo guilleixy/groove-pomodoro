@@ -129,7 +129,7 @@ impl Album {
 }
 
 /// A request in flight. Poll it every frame.
-pub struct Pending<T>(Receiver<Result<T, String>>);
+pub struct Pending<T>(pub(crate) Receiver<Result<T, String>>);
 
 impl<T> Pending<T> {
     /// `None` while still waiting.

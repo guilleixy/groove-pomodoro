@@ -4,11 +4,19 @@ use egui::{Id, Rect, Vec2, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
+use crate::chameleon::{self, Backdrop};
 use crate::music;
 use crate::pomodoro::Phase;
-use crate::prefs::Layout;
 use crate::theme::{self, Palette};
 use crate::widgets::groove;
+
+/// Size the Mosaic layout's tiles aim for, the space between them and their rounding.
+const TILE: f32 = 26.0;
+const TILE_GAP: f32 = 2.0;
+const TILE_RADIUS: f32 = 4.0;
+
+/// Corner rounding of the window (see `GrooveApp::update`).
+const WINDOW_RADIUS: u8 = 14;
 
 /// Revolutions per minute of the background record (a real LP spins at 33⅓).
 const DISC_RPM: f32 = 5.0;
@@ -28,7 +36,7 @@ impl GrooveApp {
     /// Turn the background record while the focus countdown runs, easing in and out.
     pub(super) fn spin_disc(&mut self, ctx: &egui::Context) {
         let spinning = self.page == Page::Timer
-            && self.prefs.layout == Layout::Vinyl
+            && self.prefs.layout.record()
             && self.pomodoro.is_running()
             && self.current_track().is_some();
         let speed = ctx.animate_bool_with_time(Id::new("disc_speed"), spinning, 1.2);
@@ -40,8 +48,73 @@ impl GrooveApp {
         }
     }
 
+    /// The Mosaic and Cover layouts: the album cover behind everything, as strong as the text
+    /// lets it be.
+    fn paint_backdrop(&self, ui: &egui::Ui, p: Palette, backdrop: Backdrop) {
+        let (Some(album), Some(colors)) = (&self.album, &self.cover.colors) else {
+            return;
+        };
+        let strength = self.backdrop_strength();
+        let window = ui.clip_rect();
+        let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+        let radius = if maximized { 0 } else { WINDOW_RADIUS };
+        // The cover fills the window, cropped to its shape: this is the part that shows.
+        let side = window.width().max(window.height());
+        let shown = Rect::from_center_size(window.center(), Vec2::splat(side));
+        let uv_of = |pos: egui::Pos2| ((pos - shown.min) / side).to_pos2();
+
+        match backdrop {
+            Backdrop::Mosaic => {
+                let cols = (window.width() / TILE).round().max(4.0);
+                let size = window.width() / cols;
+                let rows = (window.height() / size).round().max(1.0);
+                let size = vec2(size, window.height() / rows);
+                for row in 0..rows as usize {
+                    for col in 0..cols as usize {
+                        let cell = Rect::from_min_size(
+                            window.min + vec2(col as f32 * size.x, row as f32 * size.y),
+                            size,
+                        );
+                        let (a, b) = (uv_of(cell.min), uv_of(cell.max));
+                        let color = colors.tile(a.x, a.y, b.x, b.y);
+                        ui.painter().rect_filled(
+                            cell.shrink(TILE_GAP / 2.0),
+                            TILE_RADIUS,
+                            chameleon::mix(p.bg, color, strength),
+                        );
+                    }
+                }
+            }
+            Backdrop::Cover => {
+                let url = chameleon::large_cover(&album.info.cover_medium);
+                let texture = ui
+                    .ctx()
+                    .try_load_texture(
+                        &url,
+                        egui::TextureOptions::LINEAR,
+                        egui::SizeHint::default(),
+                    )
+                    .ok()
+                    .and_then(|poll| poll.texture_id());
+                let Some(texture) = texture else {
+                    return;
+                };
+                let uv = Rect::from_min_max(uv_of(window.min), uv_of(window.max));
+                let image = egui::epaint::RectShape::filled(window, radius, egui::Color32::WHITE)
+                    .with_texture(texture, uv);
+                ui.painter().add(image);
+                // The theme's background over it, leaving `strength` of the cover.
+                ui.painter()
+                    .rect_filled(window, radius, p.bg.gamma_multiply(1.0 - strength));
+            }
+        }
+    }
+
     pub(super) fn timer_page(&mut self, ui: &mut egui::Ui) {
         let p = self.palette();
+        if let Some(backdrop) = self.prefs.layout.backdrop() {
+            self.paint_backdrop(ui, p, backdrop);
+        }
         match Self::header(
             ui,
             self.prefs.lang.texts().phase(self.pomodoro.phase()),
@@ -60,7 +133,7 @@ impl GrooveApp {
         // The record goes first so everything else is drawn on top of it. It sits at the bottom
         // of the window, cut off so only a bit more than half of it shows.
         let mut content_bottom = ui.max_rect().bottom();
-        if let (Some(album), Layout::Vinyl) = (&self.album, self.prefs.layout) {
+        if let (Some(album), true) = (&self.album, self.prefs.layout.record()) {
             let strength = if self.pomodoro.phase() == Phase::Work {
                 0.25
             } else {

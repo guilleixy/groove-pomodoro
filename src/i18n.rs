@@ -82,6 +82,11 @@ pub struct Texts {
     pub layout: &'static str,
     pub layout_vinyl: &'static str,
     pub layout_minimal: &'static str,
+    pub layout_chameleon: &'static str,
+    pub layout_mosaic: &'static str,
+    pub layout_cover: &'static str,
+    /// The layouts with the album cover's colors.
+    pub cover_colors_hint: &'static str,
     pub theme: &'static str,
     /// In the order of [`Theme::ALL`].
     pub themes: [&'static str; 6],
@@ -95,6 +100,9 @@ impl Texts {
         match layout {
             Layout::Vinyl => self.layout_vinyl,
             Layout::Minimal => self.layout_minimal,
+            Layout::Chameleon => self.layout_chameleon,
+            Layout::Mosaic => self.layout_mosaic,
+            Layout::Cover => self.layout_cover,
         }
     }
 
@@ -146,6 +154,10 @@ const ES: Texts = Texts {
     layout: "Diseño",
     layout_vinyl: "Vinilo",
     layout_minimal: "Minimalista",
+    layout_chameleon: "Camaleón",
+    layout_mosaic: "Mosaico",
+    layout_cover: "Portada",
+    cover_colors_hint: "Todos los colores salen de la portada del álbum. Sin álbum, se usa el tema.",
     theme: "Tema",
     themes: ["Atardecer", "Océano", "Bosque", "Chicle", "Noche", "Mono"],
     completed: "pomodoros completados",
@@ -187,6 +199,10 @@ const EN: Texts = Texts {
     layout: "Layout",
     layout_vinyl: "Vinyl",
     layout_minimal: "Minimal",
+    layout_chameleon: "Chameleon",
+    layout_mosaic: "Mosaic",
+    layout_cover: "Cover",
+    cover_colors_hint: "Every color comes from the album cover. Without an album, the theme is used.",
     theme: "Theme",
     themes: ["Sunset", "Ocean", "Forest", "Bubblegum", "Night", "Mono"],
     completed: "pomodoros completed",

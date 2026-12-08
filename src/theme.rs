@@ -23,14 +23,15 @@ pub enum Theme {
 }
 
 /// Background and text color of each phase, plus the record's and the accent color.
-struct Scheme {
-    work: (Color32, Color32),
-    short_break: (Color32, Color32),
-    long_break: (Color32, Color32),
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scheme {
+    pub work: (Color32, Color32),
+    pub short_break: (Color32, Color32),
+    pub long_break: (Color32, Color32),
     /// Color of the background record (drawn faded, so it should be dark).
-    disc: Color32,
+    pub disc: Color32,
     /// Text selection and the record label before the cover loads.
-    accent: Color32,
+    pub accent: Color32,
 }
 
 impl Theme {
@@ -98,17 +99,22 @@ impl Theme {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
     pub bg: Color32,
     pub ink: Color32,
     pub disc: Color32,
     pub accent: Color32,
+    /// How faded text can get, in percent of the ink (see `soft`): higher over a busy backdrop.
+    pub min_soft: u8,
 }
 
 impl Palette {
     pub fn new(theme: Theme, phase: Phase) -> Self {
-        let s = theme.scheme();
+        Self::from_scheme(&theme.scheme(), phase)
+    }
+
+    pub fn from_scheme(s: &Scheme, phase: Phase) -> Self {
         let (bg, ink) = match phase {
             Phase::Work => s.work,
             Phase::ShortBreak => s.short_break,
@@ -119,12 +125,30 @@ impl Palette {
             ink,
             disc: s.disc,
             accent: s.accent,
+            min_soft: 0,
+        }
+    }
+
+    /// From `self` (`t` = 0) to `to` (`t` = 1).
+    pub fn lerp(self, to: Self, t: f32) -> Self {
+        let mix = |a: Color32, b: Color32| {
+            let ch =
+                |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+            Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
+        };
+        Self {
+            bg: mix(self.bg, to.bg),
+            ink: mix(self.ink, to.ink),
+            disc: mix(self.disc, to.disc),
+            accent: mix(self.accent, to.accent),
+            min_soft: to.min_soft,
         }
     }
 
     /// The ink color, faded.
     pub fn soft(self, amount: f32) -> Color32 {
-        self.ink.gamma_multiply(amount)
+        self.ink
+            .gamma_multiply(amount.max(f32::from(self.min_soft) / 100.0))
     }
 }
 

@@ -7,11 +7,12 @@ mod timer_page;
 
 use std::time::Duration;
 
+use crate::chameleon::{self, Backdrop, CoverColors};
 use crate::music::{Album, AlbumSummary, Pending, Track};
 use crate::player::{self, Link, Playing};
 use crate::pomodoro::{Phase, Pomodoro};
 use crate::prefs::Prefs;
-use crate::theme::{self, Palette, Theme};
+use crate::theme::{self, Palette};
 use crate::tray::{Tray, TrayView};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -20,6 +21,29 @@ enum Page {
     Timer,
     Album,
     Settings,
+}
+
+/// How long the colors take to change (album, theme or phase), in seconds.
+const FADE: f64 = 0.5;
+
+/// The colors of the album cover, for the Chameleon theme and the Mosaic and Cover layouts.
+#[derive(Default)]
+struct Cover {
+    /// The cover they come from.
+    url: String,
+    request: Option<Pending<CoverColors>>,
+    colors: Option<CoverColors>,
+    /// The colors over the backdrop and how strongly it shows (see `CoverColors::backdrop`), and
+    /// the palette and backdrop they were worked out for.
+    backdrop: Option<(Palette, Backdrop, Palette, f32)>,
+}
+
+/// A change of colors on its way.
+#[derive(Clone, Copy)]
+struct Fade {
+    from: Palette,
+    to: Palette,
+    start: f64,
 }
 
 /// We derive Deserialize/Serialize so we can persist app state on shutdown.
@@ -51,8 +75,16 @@ pub struct GrooveApp {
     error: Option<String>,
     #[serde(skip)]
     window_title: String,
+    /// The palette egui is styled with.
     #[serde(skip)]
-    styled: Option<(Phase, Theme)>,
+    styled: Option<Palette>,
+    /// The palette on screen, fading towards `target_palette`.
+    #[serde(skip)]
+    shown: Option<Palette>,
+    #[serde(skip)]
+    fade: Option<Fade>,
+    #[serde(skip)]
+    cover: Cover,
     #[serde(skip)]
     tray: Tray,
     /// Current rotation of the background record, in radians.
@@ -82,8 +114,102 @@ impl GrooveApp {
         }
     }
 
+    /// The colors on screen.
     fn palette(&self) -> Palette {
-        Palette::new(self.prefs.theme, self.pomodoro.phase())
+        self.shown.unwrap_or_else(|| self.target_palette())
+    }
+
+    /// The colors of the theme (or the album cover) and phase, before any backdrop.
+    fn base_palette(&self) -> Palette {
+        let phase = self.pomodoro.phase();
+        match (&self.cover.colors, &self.album) {
+            (Some(colors), Some(_)) if self.prefs.layout.cover_colors() => {
+                Palette::from_scheme(&colors.scheme, phase)
+            }
+            _ => Palette::new(self.prefs.theme, phase),
+        }
+    }
+
+    /// The colors to show: the base ones, adjusted to the backdrop if there's one.
+    fn target_palette(&self) -> Palette {
+        let base = self.base_palette();
+        match (self.prefs.layout.backdrop(), self.cover.backdrop) {
+            (Some(backdrop), Some((made_for, b, palette, _)))
+                if (made_for, b) == (base, backdrop) =>
+            {
+                palette
+            }
+            _ => base,
+        }
+    }
+
+    /// How strongly the backdrop shows, from 0 to 1.
+    fn backdrop_strength(&self) -> f32 {
+        self.cover
+            .backdrop
+            .map_or(0.0, |(_, _, _, strength)| strength)
+    }
+
+    /// Fade the colors on screen towards the target ones.
+    fn update_palette(&mut self, ctx: &egui::Context) {
+        if let (Some(backdrop), Some(colors), Some(_)) = (
+            self.prefs.layout.backdrop(),
+            &self.cover.colors,
+            &self.album,
+        ) {
+            let base = self.base_palette();
+            if self.cover.backdrop.map(|(p, b, _, _)| (p, b)) != Some((base, backdrop)) {
+                let (palette, strength) = colors.backdrop(base, backdrop);
+                self.cover.backdrop = Some((base, backdrop, palette, strength));
+            }
+        }
+
+        let target = self.target_palette();
+        let now = ctx.input(|i| i.time);
+        if self.fade.map(|f| f.to) != Some(target) {
+            let from = self.shown.unwrap_or(target);
+            self.fade = Some(Fade {
+                from,
+                to: target,
+                start: now,
+            });
+        }
+        if let Some(fade) = self.fade {
+            let t = ((now - fade.start) / FADE).clamp(0.0, 1.0) as f32;
+            // Ease in and out.
+            let eased = t * t * (3.0 - 2.0 * t);
+            self.shown = Some(fade.from.lerp(fade.to, eased));
+            if t < 1.0 {
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// Get the colors of the album's cover, if the theme or the layout use them.
+    fn update_cover(&mut self, ctx: &egui::Context) {
+        if !self.prefs.layout.cover_colors() {
+            return;
+        }
+        let url = self
+            .album
+            .as_ref()
+            .map_or("", |album| album.info.cover_medium.as_str());
+        if url != self.cover.url {
+            self.cover = Cover {
+                url: url.to_owned(),
+                request: (!url.is_empty())
+                    .then(|| chameleon::fetch(ctx, &chameleon::large_cover(url))),
+                ..Cover::default()
+            };
+        }
+        if let Some(result) = self.cover.request.as_ref().and_then(Pending::poll) {
+            self.cover.request = None;
+            match result {
+                Ok(colors) => self.cover.colors = Some(colors),
+                // The theme's colors stay.
+                Err(err) => log::warn!("Can't read the album cover's colors: {err}"),
+            }
+        }
     }
 
     fn open(&mut self, page: Page) {
@@ -185,7 +311,8 @@ impl GrooveApp {
                 album.tracks[i].title
             );
         }
-        let p = self.palette();
+        // The final colors, so the icon isn't redrawn on every step of a fade.
+        let p = self.target_palette();
         let view = TrayView {
             clock: &clock,
             minutes: (self.pomodoro.remaining() / 60.0).ceil() as u32,
@@ -239,10 +366,12 @@ impl eframe::App for GrooveApp {
             }
         }
 
-        let styled = (self.pomodoro.phase(), self.prefs.theme);
-        if self.styled != Some(styled) {
-            theme::apply(ctx, self.palette());
-            self.styled = Some(styled);
+        self.update_cover(ctx);
+        self.update_palette(ctx);
+        let palette = self.palette();
+        if self.styled != Some(palette) {
+            theme::apply(ctx, palette);
+            self.styled = Some(palette);
         }
         self.update_window_title(ctx);
         self.update_tray(ctx);

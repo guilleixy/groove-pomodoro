@@ -8,6 +8,15 @@ use crate::pomodoro::{Pomodoro, Settings};
 use crate::prefs::{Layout, Prefs};
 use crate::theme::Theme;
 
+fn layout_picker(ui: &mut egui::Ui, current: &mut Layout, t: &crate::i18n::Texts) {
+    for layout in Layout::ALL {
+        let button = ui.selectable_value(current, layout, t.layout_name(layout));
+        if layout.cover_colors() {
+            button.on_hover_text(t.cover_colors_hint);
+        }
+    }
+}
+
 pub fn settings_ui(
     ui: &mut egui::Ui,
     pomo: &mut Pomodoro,
@@ -79,11 +88,7 @@ pub fn settings_ui(
             }
 
             ui.label(t.layout);
-            ui.horizontal(|ui| {
-                for layout in Layout::ALL {
-                    ui.selectable_value(&mut prefs.layout, layout, t.layout_name(layout));
-                }
-            });
+            ui.horizontal_wrapped(|ui| layout_picker(ui, &mut prefs.layout, t));
             ui.end_row();
 
             ui.label(t.theme);
