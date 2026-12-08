@@ -4,6 +4,7 @@ use egui::{Id, Rect, Vec2, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
+use crate::music;
 use crate::pomodoro::Phase;
 use crate::prefs::Layout;
 use crate::theme::{self, Palette};
@@ -96,7 +97,7 @@ impl GrooveApp {
         let now_playing_h = match (self.album.is_some(), detail) {
             (false, _) | (true, Detail::Title) => 30.0,
             (true, Detail::TitleBar) => 70.0,
-            (true, Detail::Full) => 130.0,
+            (true, Detail::Full) => 156.0,
         };
         let fixed = clock_h + 6.0 + 7.0 + play_size + now_playing_h + 5.0 * spacing;
 
@@ -192,6 +193,20 @@ impl GrooveApp {
         if let Some(i) = groove::track_bar(ui, album, position, &cuts, bar_w, p.ink, in_work) {
             let start = album.track_start(i);
             self.pomodoro.seek_album(start);
+        }
+
+        if detail == Detail::Full {
+            // Play the album in a music service (then the player sync takes it from there).
+            let t = self.prefs.lang.texts();
+            let button =
+                egui::Button::new(egui::RichText::new(t.open_in).color(p.soft(0.6))).frame(false);
+            egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+                for (name, url) in music::service_links(&album.info) {
+                    if ui.button(name).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    }
+                }
+            });
         }
     }
 }

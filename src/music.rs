@@ -265,6 +265,28 @@ pub fn album_tracks(ctx: &egui::Context, album_id: u64) -> Pending<Vec<Track>> {
     fetch_list(ctx, &format!("{API}/album/{album_id}/tracks?limit=500"))
 }
 
+/// Where to play `album` in each music service: its search page (the album itself on Deezer,
+/// where it comes from).
+pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
+    let q = url_encode(&format!("{} {}", album.artist.name, album.title));
+    [
+        ("Spotify", format!("https://open.spotify.com/search/{q}")),
+        (
+            "Apple Music",
+            format!("https://music.apple.com/search?term={q}"),
+        ),
+        ("TIDAL", format!("https://listen.tidal.com/search?q={q}")),
+        (
+            "YouTube Music",
+            format!("https://music.youtube.com/search?q={q}"),
+        ),
+        (
+            "Deezer",
+            format!("https://www.deezer.com/album/{}", album.id),
+        ),
+    ]
+}
+
 fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

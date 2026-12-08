@@ -58,6 +58,7 @@ pub struct Texts {
     pub pick_album: &'static str,
     pub album_over: &'static str,
     pub breathe: &'static str,
+    pub open_in: &'static str,
 
     // Album screen
     pub search_hint: &'static str,
@@ -120,6 +121,7 @@ const ES: Texts = Texts {
     pick_album: "+ elige un álbum",
     album_over: "fin del álbum",
     breathe: "respira",
+    open_in: "abrir en…",
 
     search_hint: "busca un álbum…",
     no_results: "nada por aquí",
@@ -157,6 +159,7 @@ const EN: Texts = Texts {
     pick_album: "+ pick an album",
     album_over: "album finished",
     breathe: "breathe",
+    open_in: "open in…",
 
     search_hint: "search an album…",
     no_results: "nothing here",

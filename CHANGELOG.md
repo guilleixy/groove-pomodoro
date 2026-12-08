@@ -6,6 +6,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- "Open in…" under the album, to find it in Spotify, Apple Music, TIDAL, YouTube Music or Deezer.
+
 ## [0.3.0] - 2026-12-08
 
 ### Fixed
