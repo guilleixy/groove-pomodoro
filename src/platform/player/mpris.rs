@@ -30,7 +30,7 @@ impl Backend {
     pub fn new(wake: Wake) -> Self {
         let bus = Connection::session();
         match &bus {
-            Ok(bus) => listen(bus.clone(), wake),
+            Ok(bus) => listen(bus, wake),
             Err(err) => log::warn!("No D-Bus session bus: {err}"),
         }
         Self {
@@ -151,12 +151,12 @@ impl Backend {
 
 /// Wakes the sync thread up whenever a player says something changed (its properties, or a
 /// seek), from a thread of its own that ends once nobody listens anymore.
-fn listen(bus: Connection, wake: Wake) {
+fn listen(bus: &Connection, wake: Wake) {
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .path(PATH)
         .map(zbus::match_rule::Builder::build);
-    let messages = rule.and_then(|rule| MessageIterator::for_match_rule(rule, &bus, Some(64)));
+    let messages = rule.and_then(|rule| MessageIterator::for_match_rule(rule, bus, Some(64)));
     let messages = match messages {
         Ok(messages) => messages,
         Err(err) => {
