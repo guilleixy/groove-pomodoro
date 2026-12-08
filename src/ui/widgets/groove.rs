@@ -7,7 +7,7 @@ use egui::{
     Align2, Color32, FontId, Mesh, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2, pos2, vec2,
 };
 
-use crate::domain::music::{self, Album};
+use crate::domain::record::Album;
 
 /// Big clock text. Every digit gets the same cell width so the text doesn't wobble as it counts.
 pub fn clock(ui: &mut egui::Ui, text: &str, font: &FontId, color: Color32) -> Rect {
@@ -164,7 +164,7 @@ pub fn track_bar(
             "{}. {}  ·  {}",
             i + 1,
             track.title,
-            music::format_secs(dur)
+            format_secs(dur)
         ));
         if response.clicked() {
             clicked = Some(i);
@@ -346,4 +346,10 @@ pub fn vinyl(
     shapes.push(Shape::circle_filled(c, r * 0.025, p.bg));
 
     Shape::Vec(shapes)
+}
+
+/// `m:ss`
+fn format_secs(secs: f64) -> String {
+    let secs = secs.max(0.0) as u64;
+    format!("{}:{:02}", secs / 60, secs % 60)
 }

@@ -99,8 +99,12 @@ src/
 ├── main.rs              Entry point (native and web)
 ├── domain/              What the app is about, with no UI, service or platform
 │   ├── pomodoro.rs      Timer state machine (phases, rounds, album blocks)
-│   └── music.rs         Records and their songs, album splitting, Deezer client, links
-├── services/            Music services over the network (desktop app)
+│   ├── record.rs        Albums, playlists and their songs; splitting an album in blocks
+│   └── links.rs         Pasted links to records, and links to open them in each service
+├── services/            Music services over the network
+│   ├── task.rs          Requests in flight, polled every frame
+│   ├── http.rs          GETs on the desktop and on the web (JSONP)
+│   ├── deezer.rs        Deezer API: album search, albums and playlists
 │   ├── oauth.rs         Logging in to a service in the browser (PKCE, local address)
 │   ├── spotify.rs       Spotify Web API: login, library, playback and queue
 │   └── tidal.rs         TIDAL API: login, library, albums and playlists

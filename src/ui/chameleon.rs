@@ -18,8 +18,8 @@ use std::sync::mpsc::channel;
 
 use egui::Color32;
 
-use crate::domain::music::Pending;
 use crate::domain::pomodoro::Phase;
+use crate::services::task::Pending;
 use crate::ui::theme::{Palette, READABLE, Scheme};
 
 /// The cover is analyzed at this size (pixels per side).

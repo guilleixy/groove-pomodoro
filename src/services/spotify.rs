@@ -15,9 +15,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::domain::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, simplify, url_encode};
-use crate::services::oauth::{self, now_secs};
+use super::task::Pending;
+use crate::domain::links::url_encode;
+use crate::domain::record::{AlbumSummary, Artist, Kind, Track, id_of, simplify};
 use crate::platform::player::PlayAt;
+use crate::services::oauth::{self, now_secs};
 
 /// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.
 pub fn client_id() -> Option<&'static str> {

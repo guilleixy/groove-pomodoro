@@ -4,9 +4,9 @@ use egui::{Id, Rect, Vec2, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
-use crate::ui::chameleon::{self, Backdrop};
-use crate::domain::music;
+use crate::domain::links;
 use crate::domain::pomodoro::Phase;
+use crate::ui::chameleon::{self, Backdrop};
 use crate::ui::theme::{self, Palette};
 use crate::ui::widgets::groove;
 
@@ -280,7 +280,7 @@ impl GrooveApp {
             let button =
                 egui::Button::new(egui::RichText::new(t.open_in).color(p.soft(0.6))).frame(false);
             egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
-                for (name, url) in music::service_links(&album.info) {
+                for (name, url) in links::service_links(&album.info) {
                     if ui.button(name).clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                     }

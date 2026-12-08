@@ -3,10 +3,13 @@
 //! record on Spotify so the player can be told to play it.
 
 use super::{GrooveApp, Page};
-use crate::domain::music::{self, Album, AlbumSummary, Link, Pending, Track, simplify};
+use crate::domain::links::Link;
+use crate::domain::record::{Album, AlbumSummary, Track, simplify};
 use crate::platform::player::Playing;
+use crate::services::deezer;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::services::spotify::{self, Spotify};
+use crate::services::task::Pending;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::services::tidal::{self, Tidal};
 
@@ -88,7 +91,7 @@ impl GrooveApp {
             self.load_tidal(ctx, info.uri);
             return;
         }
-        let pending = music::deezer_tracks(ctx, &info);
+        let pending = deezer::tracks(ctx, &info);
         self.records.deezer = Some((info, pending));
     }
 
@@ -121,7 +124,7 @@ impl GrooveApp {
     pub(super) fn open_link(&mut self, ctx: &egui::Context, link: Link) {
         self.error = None;
         match link {
-            Link::Deezer(kind, id) => self.records.link = Some(music::deezer_record(ctx, kind, id)),
+            Link::Deezer(kind, id) => self.records.link = Some(deezer::record(ctx, kind, id)),
             #[cfg(not(target_arch = "wasm32"))]
             Link::Spotify(uri) => self.load_spotify(ctx, uri),
             #[cfg(target_arch = "wasm32")]
@@ -156,7 +159,7 @@ impl GrooveApp {
             }
         }
         let query = format!("{} {}", playing.artist, playing.album);
-        self.records.finding_playing = Some(music::search_albums(ctx, query.trim()));
+        self.records.finding_playing = Some(deezer::search_albums(ctx, query.trim()));
         self.records.adopt = Some(playing);
     }
 
@@ -282,6 +285,8 @@ impl GrooveApp {
     /// With Spotify connected, find the record there, so the player can be told to play it.
     #[cfg(not(target_arch = "wasm32"))]
     fn find_on_spotify(&mut self, ctx: &egui::Context) {
+        use crate::domain::record::Kind;
+
         let Some(album) = &self.album else {
             return;
         };
@@ -294,14 +299,14 @@ impl GrooveApp {
             let (info, tracks) = (album.info.clone(), album.tracks.clone());
             let job = move || -> Result<Found, spotify::Error> {
                 match info.kind {
-                    music::Kind::Album => Ok(account
+                    Kind::Album => Ok(account
                         .find_album(&info.title, &info.artist.name, &tracks)?
                         .map(|(uri, songs)| (Some(uri), songs))
                         .unwrap_or_default()),
-                    music::Kind::Playlist if tracks.len() <= MAX_SONGS_TO_FIND => {
+                    Kind::Playlist if tracks.len() <= MAX_SONGS_TO_FIND => {
                         Ok((None, account.find_tracks(&tracks)?))
                     }
-                    music::Kind::Playlist => Ok((None, Vec::new())),
+                    Kind::Playlist => Ok((None, Vec::new())),
                 }
             };
             self.records.found = Some((album.info.uri(), spotify::spawn(ctx, job)));

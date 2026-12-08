@@ -4,8 +4,8 @@
 //! [`Lang::ALL`], [`Lang::name`] and [`Lang::texts`].
 
 use crate::domain::pomodoro::Phase;
-use crate::ui::prefs::Layout;
 use crate::platform::sound::SoundTheme;
+use crate::ui::prefs::Layout;
 use crate::ui::theme::Theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

@@ -1,7 +1,7 @@
 //! App-wide preferences, picked in the settings screen and saved between runs.
 
-use crate::ui::i18n::Lang;
 use crate::platform::sound::{Chime, SoundTheme};
+use crate::ui::i18n::Lang;
 use crate::ui::theme::Theme;
 
 /// What the timer screen looks like.

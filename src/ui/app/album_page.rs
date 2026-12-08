@@ -5,7 +5,9 @@ use egui::{Color32, vec2};
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
-use crate::domain::music::{self, AlbumSummary, Kind};
+use crate::domain::links;
+use crate::domain::record::{AlbumSummary, Kind};
+use crate::services::deezer;
 use crate::ui::theme::{self, Palette};
 use crate::ui::widgets::groove;
 use crate::ui::widgets::search_bar::{SearchInput, search_bar};
@@ -101,7 +103,7 @@ impl GrooveApp {
         self.status(ui, p);
 
         let searched = self.query.trim().chars().count() >= MIN_QUERY_CHARS
-            && music::parse_link(&self.query).is_none();
+            && links::parse_link(&self.query).is_none();
         if searched
             && self.search_request.is_none()
             && self.search_due.is_none()
@@ -255,7 +257,7 @@ impl GrooveApp {
         }
         self.last_search = query.to_owned();
         self.error = None;
-        if let Some(link) = music::parse_link(query) {
+        if let Some(link) = links::parse_link(query) {
             self.results.clear();
             self.open_link(ctx, link);
         } else if query.chars().count() < MIN_QUERY_CHARS {
@@ -263,7 +265,7 @@ impl GrooveApp {
             self.search_request = None;
         } else {
             // Replacing the pending request drops any older, now stale, answer.
-            self.search_request = Some(music::search_albums(ctx, query));
+            self.search_request = Some(deezer::search_albums(ctx, query));
         }
     }
 }
