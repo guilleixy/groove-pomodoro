@@ -11,10 +11,11 @@
 
 ## Features
 
-- **Album-length focus.** Search any album or public playlist (via the public Deezer API), or paste a Deezer or Spotify link, and the album sets the rhythm: it's split into blocks of about your focus length (a 50 min album with 25 min focus → 2 blocks), cutting at the end of a song so a break never stops one halfway.
+- **Album-length focus.** Search any album or public playlist (via the public Deezer API), or paste a Deezer, Spotify or TIDAL link, and the album sets the rhythm: it's split into blocks of about your focus length (a 50 min album with 25 min focus → 2 blocks), cutting at the end of a song so a break never stops one halfway.
 - **Follow the groove.** See the song that should be playing, its progress, and the whole album as a bar with a segment per song. Click a song to jump to it.
 - **In sync with your player.** The timer and the music player you're using (Spotify, TIDAL, Apple Music, YouTube Music in the browser…) move together, both ways: start or pause the focus and the music starts or pauses, breaks pause it, and clicking a song takes the player there. Pause the music, skip a song or scrub it in the player, and the timer follows. It goes through the system's media controls, so there's no account to connect. "Open in…" finds the album in your service. On macOS only Spotify and Music can be synced (macOS doesn't let apps control other players).
 - **Spotify, the rich way.** In the desktop app, connect your Spotify Premium account and the timer plays any album or playlist from the exact song and second, on any device. Your playlists and saved albums show up when picking music, and the "Playing" tab shows your queue.
+- **TIDAL playlists.** In the desktop app, connect your TIDAL account and your playlists and saved albums show up when picking music, and pasted TIDAL links open. The TIDAL app follows the timer through the system's media controls (TIDAL's API can't control playback).
 - **Groove with what's playing.** One click makes the album or playlist that's playing the timer's record, picking up where the music is.
 - **Spinning record.** The album cover turns as a vinyl record behind the clock while you focus (or pick the minimal layout).
 - **Dressed like the album.** Three layouts take their colors from the album cover, picking out its own contrasting colors for focus, breaks and text (and making up any it lacks):
@@ -63,7 +64,15 @@ Spotify shows up in the settings only in builds with a Client ID from a Spotify 
 3. Copy the app's **Client ID** and build the app with it: copy `.env.example` to `.env` (git ignores it) and set `GROOVE_SPOTIFY_CLIENT_ID` there, or set that environment variable. The release workflow takes it from the repository variable of the same name.
 4. While the Spotify app is in *Development mode*, only the accounts you add in its **User Management** (up to five) can log in.
 
-The Client ID isn't secret: the app logs in with PKCE, which needs no client secret. Spotify only works in the desktop app (it logs in through a local address).
+### TIDAL
+
+Likewise, TIDAL shows up in the settings only in builds with a Client ID from a TIDAL app:
+
+1. Log in at <https://developer.tidal.com/dashboard> and create an app.
+2. Add `http://127.0.0.1:43117/callback` as its **Redirect URI**, and give it the scopes `user.read`, `collection.read` and `playlists.read`.
+3. Set its **Client ID** as `GROOVE_TIDAL_CLIENT_ID` in `.env` (or in the environment, or in the repository variable of the same name for releases).
+
+The Client IDs aren't secret: the app logs in with PKCE, which needs no client secret. Spotify and TIDAL only work in the desktop app (they log in through a local address).
 
 ### Web version
 
@@ -92,12 +101,14 @@ src/
 │   ├── mod.rs         Frame loop, requests, window title and tray
 │   ├── header.rs      Top row / custom title bar, window resizing
 │   ├── timer_page.rs  Clock, controls, now playing, spinning record
-│   ├── album_page.rs  Picking music: search, your Spotify, what's playing
-│   ├── records.rs     Loading records from Deezer, links, Spotify or the player
+│   ├── album_page.rs  Picking music: search, your library, what's playing
+│   ├── records.rs     Loading records from Deezer, links, Spotify, TIDAL or the player
 │   └── settings_page.rs
 ├── pomodoro.rs        Timer state machine (phases, rounds, album blocks)
 ├── music.rs           Deezer API client (albums, playlists, links) and album splitting
-├── spotify.rs         Spotify Web API: login (PKCE), library, playback and queue
+├── oauth.rs           Logging in to a service in the browser (PKCE, local address)
+├── spotify.rs         Spotify Web API: login, library, playback and queue
+├── tidal.rs           TIDAL API: login, library, albums and playlists
 ├── chameleon.rs       Colors from the album cover (Chameleon, Mosaic and Cover layouts)
 ├── player/            Sync with the music player (Windows SMTC, Linux MPRIS, macOS scripts, Spotify)
 ├── prefs.rs           Saved preferences (language, theme, layout…)
@@ -118,14 +129,14 @@ Contributions are welcome: bug reports, ideas, translations and code. See [CONTR
 
 ## Credits
 
-- Album data from the [Deezer API](https://developers.deezer.com/), and from the [Spotify Web API](https://developer.spotify.com/documentation/web-api) when connected. This project isn't affiliated with Deezer or Spotify.
+- Album data from the [Deezer API](https://developers.deezer.com/), and from the [Spotify Web API](https://developer.spotify.com/documentation/web-api) and the [TIDAL API](https://developer.tidal.com/) when connected. This project isn't affiliated with Deezer, Spotify or TIDAL.
 - Built with [egui and eframe](https://github.com/emilk/egui), starting from [eframe_template](https://github.com/emilk/eframe_template).
 - Fonts: [Krona One](https://fonts.google.com/specimen/Krona+One) by Sorkin Type and [Outfit](https://github.com/Outfitio/Outfit-Fonts) by the Outfit Project Authors, both under the [SIL Open Font License](assets/fonts/).
 - Color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
 
 ## Privacy
 
-Groove Pomodoro doesn't collect any data. Searches go to the Deezer API, and, if you connect it, Spotify calls go straight to Spotify. See [PRIVACY.md](PRIVACY.md).
+Groove Pomodoro doesn't collect any data. Searches go to the Deezer API, and, if you connect them, Spotify and TIDAL calls go straight to them. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 

@@ -1,7 +1,7 @@
 //! Albums and playlists to groove with, and their track lists.
 //!
 //! Search uses the public Deezer API (no key needed), which also reads any public playlist.
-//! Records from Spotify (see `spotify`) use the same types.
+//! Records from Spotify and TIDAL (see `spotify`, `tidal`) use the same types.
 //!
 //! The desktop app uses plain HTTP requests. Browsers block those (Deezer's API sends no CORS
 //! headers), so the web version asks for JSONP instead: a `<script>` whose response calls one of
@@ -408,12 +408,21 @@ pub enum Link {
     Deezer(Kind, u64),
     /// A Spotify album or playlist URI.
     Spotify(String),
+    /// A TIDAL album or playlist, as `tidal:album:…` or `tidal:playlist:…`.
+    Tidal(String),
 }
 
-/// Reads a Deezer or Spotify link to an album or playlist: `https://www.deezer.com/en/album/302127`,
-/// `https://open.spotify.com/intl-es/playlist/37i9dQ…?si=…`, `spotify:album:…`.
+/// Reads a Deezer, Spotify or TIDAL link to an album or playlist:
+/// `https://www.deezer.com/en/album/302127`, `https://open.spotify.com/intl-es/playlist/37i9dQ…?si=…`,
+/// `spotify:album:…`, `https://tidal.com/browse/playlist/0a1b…`, `https://listen.tidal.com/album/1234`.
 pub fn parse_link(text: &str) -> Option<Link> {
     let text = text.trim();
+    // `tidal://playlist/…`: the app's own links have no host.
+    let text = match text.strip_prefix("tidal://") {
+        Some(rest) => format!("tidal.com/{rest}"),
+        None => text.to_owned(),
+    };
+    let text = text.as_str();
     if let Some(rest) = text.strip_prefix("spotify:") {
         let (kind, id) = rest.split_once(':')?;
         return matches!(kind, "album" | "playlist")
@@ -442,6 +451,10 @@ pub fn parse_link(text: &str) -> Option<Link> {
     if host.ends_with("spotify.com") && id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Some(Link::Spotify(format!("spotify:{kind}:{id}")));
     }
+    let tidal_id = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if host.ends_with("tidal.com") && tidal_id {
+        return Some(Link::Tidal(format!("tidal:{kind}:{id}")));
+    }
     None
 }
 
@@ -454,8 +467,8 @@ pub fn id_of(uri: &str) -> u64 {
     })
 }
 
-/// Where to play `album` in each music service: its search page (the album itself on Deezer,
-/// where it comes from).
+/// Where to play `album` in each music service: its search page (the record itself in the
+/// service it comes from, or on Spotify once it's found there).
 pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
     let q = url_encode(&format!("{} {}", album.artist.name, album.title));
     let spotify = album
@@ -473,6 +486,10 @@ pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
                 parts.next()?
             ))
         });
+    let tidal = album.uri.strip_prefix("tidal:").and_then(|rest| {
+        let (kind, id) = rest.split_once(':')?;
+        Some(format!("https://tidal.com/browse/{kind}/{id}"))
+    });
     [
         (
             "Spotify",
@@ -482,7 +499,10 @@ pub fn service_links(album: &AlbumSummary) -> [(&'static str, String); 5] {
             "Apple Music",
             format!("https://music.apple.com/search?term={q}"),
         ),
-        ("TIDAL", format!("https://listen.tidal.com/search?q={q}")),
+        (
+            "TIDAL",
+            tidal.unwrap_or_else(|| format!("https://listen.tidal.com/search?q={q}")),
+        ),
         (
             "YouTube Music",
             format!("https://music.youtube.com/search?q={q}"),
@@ -676,6 +696,20 @@ mod tests {
             Some(Link::Spotify(
                 "spotify:album:2noRn2Aes5aoNVsU6iWThc".to_owned()
             ))
+        );
+        assert_eq!(
+            parse_link("https://tidal.com/browse/playlist/0a1b2c3d-4e5f-6789-abcd-ef0123456789?u"),
+            Some(Link::Tidal(
+                "tidal:playlist:0a1b2c3d-4e5f-6789-abcd-ef0123456789".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse_link("https://listen.tidal.com/album/77646169"),
+            Some(Link::Tidal("tidal:album:77646169".to_owned()))
+        );
+        assert_eq!(
+            parse_link("tidal://album/77646169"),
+            Some(Link::Tidal("tidal:album:77646169".to_owned()))
         );
         assert_eq!(parse_link("daft punk"), None, "a search");
         assert_eq!(

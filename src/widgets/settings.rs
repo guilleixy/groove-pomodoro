@@ -47,8 +47,20 @@ fn row(ui: &mut Ui, wide: bool, label: &str, hint: Option<&str>, add: impl FnOnc
     ui.add_space(ROW_GAP);
 }
 
-/// The Spotify account, where it can be connected.
-pub struct SpotifyStatus {
+/// A music service account can be connected to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(dead_code, reason = "the web can't log in to a service")
+)]
+pub enum Service {
+    Spotify,
+    Tidal,
+}
+
+/// A music service account, where it can be connected (the app has a client id for it).
+pub struct AccountStatus {
+    pub service: Service,
     /// Who's logged in, if anyone.
     pub user: Option<String>,
     /// Waiting for the user to log in, in the browser.
@@ -56,20 +68,20 @@ pub struct SpotifyStatus {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpotifyAction {
-    Connect,
-    Disconnect,
+pub enum AccountAction {
+    Connect(Service),
+    Disconnect(Service),
 }
 
-/// Returns what the user asked to do with their Spotify account, if anything.
+/// Returns what the user asked to do with a music service account, if anything.
 pub fn settings_ui(
     ui: &mut Ui,
     pomo: &mut Pomodoro,
     prefs: &mut Prefs,
     playing: Option<&Playing>,
-    spotify: Option<&SpotifyStatus>,
+    accounts: &[AccountStatus],
     p: Palette,
-) -> Option<SpotifyAction> {
+) -> Option<AccountAction> {
     let t = prefs.lang.texts();
     let fresh = pomo.is_fresh() && !pomo.is_running();
     let before = pomo.settings.clone();
@@ -128,7 +140,10 @@ pub fn settings_ui(
             }
         });
     }
-    let action = spotify.and_then(|status| spotify_rows(ui, wide, prefs, status, p));
+    let mut action = None;
+    for status in accounts {
+        action = action.or(account_row(ui, wide, prefs, status, p));
+    }
 
     row(ui, wide, t.layout, None, |ui| {
         for layout in Layout::ALL {
@@ -178,33 +193,33 @@ pub fn settings_ui(
     action
 }
 
-/// Connecting a Spotify account.
-fn spotify_rows(
+/// Connecting a music service account.
+fn account_row(
     ui: &mut Ui,
     wide: bool,
     prefs: &Prefs,
-    status: &SpotifyStatus,
+    status: &AccountStatus,
     p: Palette,
-) -> Option<SpotifyAction> {
+) -> Option<AccountAction> {
     let t = prefs.lang.texts();
+    let (name, hint) = match status.service {
+        Service::Spotify => ("Spotify", t.spotify_hint),
+        Service::Tidal => ("TIDAL", t.tidal_hint),
+    };
     let mut action = None;
-    row(ui, wide, t.spotify, Some(t.spotify_hint), |ui| {
+    row(ui, wide, name, Some(hint), |ui| {
         if let Some(user) = &status.user {
             ui.label(
                 egui::RichText::new(format!("{} {user}", t.spotify_connected)).color(p.soft(0.7)),
             );
             if ui.button(t.spotify_disconnect).clicked() {
-                action = Some(SpotifyAction::Disconnect);
+                action = Some(AccountAction::Disconnect(status.service));
             }
         } else if status.waiting {
             ui.add(egui::Spinner::new().color(p.ink));
             ui.label(egui::RichText::new(t.spotify_waiting).color(p.soft(0.7)));
-        } else if ui
-            .button(t.spotify_connect)
-            .on_hover_text(t.spotify_hint)
-            .clicked()
-        {
-            action = Some(SpotifyAction::Connect);
+        } else if ui.button(t.spotify_connect).on_hover_text(hint).clicked() {
+            action = Some(AccountAction::Connect(status.service));
         }
     });
     action

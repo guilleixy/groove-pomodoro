@@ -3,7 +3,7 @@
 //! executable, so Explorer shows them and code signing can check them.
 
 /// The settings `.env` may hold. A variable set in the environment wins over the file.
-const FROM_DOT_ENV: &[&str] = &["GROOVE_SPOTIFY_CLIENT_ID"];
+const FROM_DOT_ENV: &[&str] = &["GROOVE_SPOTIFY_CLIENT_ID", "GROOVE_TIDAL_CLIENT_ID"];
 
 fn main() -> std::io::Result<()> {
     println!("cargo:rerun-if-changed=assets/favicon.ico");

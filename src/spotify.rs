@@ -1,38 +1,27 @@
 //! Spotify, through its Web API: the user's playlists and saved albums, and playback on any of
 //! their devices (play a record at an exact song and second, read and add to the queue).
 //!
-//! The user logs in in the browser (OAuth with PKCE, so no secret ships with the app) and
-//! Spotify sends them back to a tiny server on [`REDIRECT_URI`]. Every call here blocks: run
-//! them off the UI thread.
+//! The user logs in in the browser (see `oauth`). Every call here blocks: run them off the UI
+//! thread.
 //!
 //! The app's client id is built in from `GROOVE_SPOTIFY_CLIENT_ID`; without one, Spotify
 //! doesn't show up in the settings. Since 2026 Spotify only lets an app in development mode
 //! work for its owner (who needs Premium) and the users they list in its dashboard.
 //! Controlling playback needs Premium too.
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::TcpListener;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use base64::Engine as _;
 use serde_json::{Value, json};
-use sha2::Digest as _;
 
 use crate::music::{AlbumSummary, Artist, Kind, Pending, Track, id_of, simplify, url_encode};
+use crate::oauth::{self, now_secs};
 use crate::player::PlayAt;
-
-/// Where Spotify sends the user back after they log in. It has to be listed, exactly like
-/// this, in the app's settings in the Spotify dashboard.
-pub const REDIRECT_URI: &str = "http://127.0.0.1:43117/callback";
-const REDIRECT_ADDR: &str = "127.0.0.1:43117";
 
 /// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.
 pub fn client_id() -> Option<&'static str> {
-    option_env!("GROOVE_SPOTIFY_CLIENT_ID")
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
+    oauth::built_in(option_env!("GROOVE_SPOTIFY_CLIENT_ID"))
 }
 
 const API: &str = "https://api.spotify.com/v1";
@@ -41,9 +30,6 @@ const ACCOUNTS: &str = "https://accounts.spotify.com";
 const SCOPES: &str = "user-read-playback-state user-modify-playback-state \
     user-read-currently-playing playlist-read-private playlist-read-collaborative \
     user-library-read";
-
-/// How long the user has to log in in the browser.
-const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// What's kept between runs to stay logged in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -112,80 +98,15 @@ pub struct QueuedTrack {
     pub artist: String,
 }
 
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-}
-
-fn random_text(len: usize) -> String {
-    const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let mut bytes = vec![0_u8; len];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Never seen in practice; a time-based fallback is still unique per login.
-        let seed = now_secs().to_le_bytes();
-        for (i, b) in bytes.iter_mut().enumerate() {
-            *b = seed[i % 8].wrapping_mul(31).wrapping_add(i as u8);
-        }
-    }
-    bytes
-        .iter()
-        .map(|b| char::from(CHARS[usize::from(*b) % CHARS.len()]))
-        .collect()
-}
-
-/// The PKCE challenge of `verifier`: its SHA-256, in URL-safe base64 without padding.
-fn challenge(verifier: &str) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(verifier))
-}
-
-fn form(pairs: &[(&str, &str)]) -> Vec<u8> {
-    pairs
-        .iter()
-        .map(|(k, v)| format!("{k}={}", url_encode(v)))
-        .collect::<Vec<_>>()
-        .join("&")
-        .into_bytes()
-}
-
 /// Asks Spotify for tokens with `pairs` (a login code or a refresh token).
 fn token_request(pairs: &[(&str, &str)]) -> Result<Value> {
-    let mut request = ehttp::Request::post(format!("{ACCOUNTS}/api/token"), form(pairs));
-    request.headers.headers.retain(|(k, _)| k != "Content-Type");
-    request
-        .headers
-        .insert("Content-Type", "application/x-www-form-urlencoded");
-    let response = ehttp::fetch_blocking(&request).map_err(Error::Other)?;
-    let body: Value = serde_json::from_slice(&response.bytes).unwrap_or(Value::Null);
-    if !response.ok {
-        let reason = body["error"].as_str().unwrap_or_default();
-        return Err(if reason == "invalid_grant" {
-            Error::LoggedOut
-        } else {
-            Error::Other(format!(
-                "HTTP {} {}",
-                response.status,
-                body["error_description"].as_str().unwrap_or(reason)
-            ))
-        });
-    }
-    Ok(body)
+    oauth::token_request(&format!("{ACCOUNTS}/api/token"), pairs).map_err(|err| match err {
+        oauth::TokenError::InvalidGrant => Error::LoggedOut,
+        oauth::TokenError::Other(message) => Error::Other(message),
+    })
 }
 
-/// Runs `job` on a thread of its own, for the UI to poll.
-pub fn spawn<T: Send + 'static>(
-    ctx: &egui::Context,
-    job: impl FnOnce() -> Result<T> + Send + 'static,
-) -> Pending<T> {
-    let (tx, rx) = channel();
-    let ctx = ctx.clone();
-    std::thread::spawn(move || {
-        tx.send(job().map_err(|e| e.to_string())).ok();
-        ctx.request_repaint();
-    });
-    Pending(rx)
-}
+pub use crate::oauth::spawn;
 
 /// Logs in: opens Spotify's login page in the browser and waits for the user to come back.
 pub fn login(ctx: &egui::Context, client_id: &str) -> Pending<Spotify> {
@@ -200,30 +121,18 @@ pub fn login(ctx: &egui::Context, client_id: &str) -> Pending<Spotify> {
 }
 
 fn login_blocking(ctx: &egui::Context, client_id: &str) -> Result<Spotify> {
-    let listener = TcpListener::bind(REDIRECT_ADDR)
-        .map_err(|e| Error::Other(format!("can't listen on {REDIRECT_ADDR}: {e}")))?;
-    listener.set_nonblocking(true).ok();
-
-    let verifier = random_text(64);
-    let state = random_text(16);
-    let url = format!(
-        "{ACCOUNTS}/authorize?response_type=code&client_id={}&scope={}&redirect_uri={}\
-         &state={state}&code_challenge_method=S256&code_challenge={}",
+    let authorize = format!(
+        "{ACCOUNTS}/authorize?response_type=code&client_id={}&scope={}",
         url_encode(client_id),
         url_encode(SCOPES),
-        url_encode(REDIRECT_URI),
-        challenge(&verifier),
     );
-    ctx.open_url(egui::OpenUrl::new_tab(url));
-    ctx.request_repaint();
-
-    let code = wait_for_code(&listener, &state)?;
+    let login = oauth::login(ctx, &authorize, "Spotify").map_err(Error::Other)?;
     let body = token_request(&[
         ("grant_type", "authorization_code"),
-        ("code", &code),
-        ("redirect_uri", REDIRECT_URI),
+        ("code", &login.code),
+        ("redirect_uri", oauth::REDIRECT_URI),
         ("client_id", client_id),
-        ("code_verifier", &verifier),
+        ("code_verifier", &login.verifier),
     ])?;
     let spotify = Spotify {
         tokens: Arc::new(Mutex::new(Tokens {
@@ -241,71 +150,6 @@ fn login_blocking(ctx: &egui::Context, client_id: &str) -> Result<Spotify> {
             .to_owned();
     }
     Ok(spotify)
-}
-
-/// Serves the page Spotify sends the browser back to, and returns the login code in it.
-fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String> {
-    let deadline = Instant::now() + LOGIN_TIMEOUT;
-    loop {
-        if Instant::now() > deadline {
-            return Err(Error::Other("the login timed out".to_owned()));
-        }
-        let mut stream = match listener.accept() {
-            Ok((stream, _)) => stream,
-            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-            Err(err) => return Err(Error::Other(err.to_string())),
-        };
-        stream.set_nonblocking(false).ok();
-        stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).ok();
-        // `GET /callback?code=…&state=… HTTP/1.1`
-        let Some(query) = line
-            .split_whitespace()
-            .nth(1)
-            .and_then(|path| path.strip_prefix("/callback?"))
-        else {
-            // The browser asking for a favicon, say.
-            respond(&mut stream, "404 Not Found", "");
-            continue;
-        };
-        let param = |name: &str| {
-            query
-                .split('&')
-                .filter_map(|pair| pair.split_once('='))
-                .find(|(k, _)| *k == name)
-                .map(|(_, v)| v.to_owned())
-        };
-        let ok = param("state").as_deref() == Some(state);
-        let result = match (ok, param("code"), param("error")) {
-            (true, Some(code), _) => Ok(code),
-            (_, _, Some(error)) => Err(Error::Other(format!("Spotify said: {error}"))),
-            _ => Err(Error::Other("unexpected answer from Spotify".to_owned())),
-        };
-        let page = if result.is_ok() {
-            "<h2>Groove Pomodoro is connected to Spotify.</h2><p>You can close this tab.</p>"
-        } else {
-            "<h2>Groove Pomodoro couldn't connect to Spotify.</h2><p>Try again from the app.</p>"
-        };
-        respond(&mut stream, "200 OK", page);
-        return result;
-    }
-}
-
-fn respond(stream: &mut std::net::TcpStream, status: &str, body: &str) {
-    let page = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Groove Pomodoro</title></head>\
-         <body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\">{body}</body></html>"
-    );
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n{page}",
-        page.len()
-    );
-    stream.write_all(response.as_bytes()).ok();
 }
 
 impl Spotify {
@@ -722,15 +566,6 @@ fn match_tracks(ours: &[Track], theirs: &[Track]) -> Vec<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pkce_challenge() {
-        // SHA-256, in URL-safe base64 without padding (worked out with Python's hashlib).
-        assert_eq!(
-            challenge("dBjftJeZ4CVP-mJ92K-1q7_1gCaJHGfvEMXVjmc-7r4"),
-            "3laciL7bYyXXqSP4ZxwdrezGXkhENhU_SopX9alRysI"
-        );
-    }
 
     #[test]
     fn reads_playlist_items_old_and_new() {

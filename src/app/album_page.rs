@@ -1,5 +1,5 @@
 //! Picking a record: searching albums and public playlists (or pasting a link), the user's
-//! Spotify library, or whatever is playing now.
+//! Spotify and TIDAL libraries, or whatever is playing now.
 
 use egui::{Color32, vec2};
 
@@ -35,7 +35,7 @@ impl GrooveApp {
         ui.add_space(12.0);
 
         #[cfg(not(target_arch = "wasm32"))]
-        let has_library = self.records.account.is_some();
+        let has_library = self.records.account.is_some() || self.records.tidal_account.is_some();
         #[cfg(target_arch = "wasm32")]
         let has_library = false;
         if !has_library && self.music_tab == Tab::Library {
@@ -48,7 +48,9 @@ impl GrooveApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 if library.clicked()
                     && self.records.library.is_none()
+                    && self.records.tidal_library.is_none()
                     && self.records.library_request.is_none()
+                    && self.records.tidal_library_request.is_none()
                 {
                     self.load_library(ui.ctx());
                 }
@@ -75,8 +77,9 @@ impl GrooveApp {
     /// A spinner while something loads, and the last error.
     fn status(&self, ui: &mut egui::Ui, p: Palette) {
         if self.search_request.is_some()
-            || self.records.playlist_search.is_some()
             || self.records.library_request.is_some()
+            || self.records.playlist_search.is_some()
+            || self.records.tidal_library_request.is_some()
             || self.records.busy()
         {
             ui.add(egui::Spinner::new().color(p.ink));
@@ -160,24 +163,36 @@ impl GrooveApp {
         }
         self.status(ui, p);
         let current = self.album.as_ref().map(|a| a.info.uri());
-        let Some(library) = &self.records.library else {
-            return None;
-        };
-        let (playlists, albums): (Vec<_>, Vec<_>) = library
-            .iter()
-            .cloned()
-            .partition(|r| r.kind == Kind::Playlist);
+        let libraries = [
+            ("Spotify", &self.records.library),
+            ("TIDAL", &self.records.tidal_library),
+        ];
+        let both = libraries.iter().all(|(_, l)| l.is_some());
         let mut clicked = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (title, list) in [(t.playlists, &playlists), (t.albums, &albums)] {
-                    if !list.is_empty() {
-                        section_title(ui, title, p);
-                        clicked =
-                            clicked
-                                .take()
-                                .or(record_list(ui, list, current.as_deref(), p, t));
+                for (service, library) in libraries {
+                    let Some(library) = library else {
+                        continue;
+                    };
+                    let (playlists, albums): (Vec<_>, Vec<_>) = library
+                        .iter()
+                        .cloned()
+                        .partition(|r| r.kind == Kind::Playlist);
+                    for (title, list) in [(t.playlists, &playlists), (t.albums, &albums)] {
+                        if !list.is_empty() {
+                            let title = if both {
+                                format!("{service} · {title}")
+                            } else {
+                                title.to_owned()
+                            };
+                            section_title(ui, &title, p);
+                            clicked =
+                                clicked
+                                    .take()
+                                    .or(record_list(ui, list, current.as_deref(), p, t));
+                        }
                     }
                 }
             });

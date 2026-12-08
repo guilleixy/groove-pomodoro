@@ -1,5 +1,5 @@
 //! Getting a record to groove with, from anywhere: a search, a pasted link, the user's Spotify
-//! library, or whatever the player is playing. And, with Spotify connected, finding the
+//! or TIDAL library, or whatever the player is playing. And, with Spotify connected, finding the
 //! record on Spotify so the player can be told to play it.
 
 use super::{GrooveApp, Page};
@@ -7,6 +7,8 @@ use crate::music::{self, Album, AlbumSummary, Link, Pending, Track, simplify};
 use crate::player::Playing;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::spotify::{self, Spotify};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::tidal::{self, Tidal};
 
 /// Spotify is asked for each song of a playlist from elsewhere: not for huge ones.
 #[cfg(not(target_arch = "wasm32"))]
@@ -28,6 +30,9 @@ pub(super) struct Records {
     /// A Spotify record loading, with its tracks.
     #[cfg(not(target_arch = "wasm32"))]
     spotify: Option<Pending<(AlbumSummary, Vec<Track>)>>,
+    /// A TIDAL record loading, with its tracks.
+    #[cfg(not(target_arch = "wasm32"))]
+    tidal: Option<Pending<(AlbumSummary, Vec<Track>)>>,
     /// Searching for the album that's playing.
     finding_playing: Option<Pending<Vec<AlbumSummary>>>,
     /// What the player was doing when the user asked to groove with it: the timer picks
@@ -46,6 +51,14 @@ pub(super) struct Records {
     /// The user's Spotify playlists and saved albums.
     pub library: Option<Vec<AlbumSummary>>,
     pub library_request: Option<Pending<Vec<AlbumSummary>>>,
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub tidal_account: Option<Tidal>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub tidal_login: Option<Pending<Tidal>>,
+    /// The user's TIDAL playlists and saved albums.
+    pub tidal_library: Option<Vec<AlbumSummary>>,
+    pub tidal_library_request: Option<Pending<Vec<AlbumSummary>>>,
 }
 
 impl Records {
@@ -53,7 +66,7 @@ impl Records {
         let spotify = {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                self.spotify.is_some()
+                self.spotify.is_some() || self.tidal.is_some()
             }
             #[cfg(target_arch = "wasm32")]
             {
@@ -73,6 +86,11 @@ impl GrooveApp {
             self.load_spotify(ctx, info.uri);
             return;
         }
+        if info.uri.starts_with("tidal:") {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.load_tidal(ctx, info.uri);
+            return;
+        }
         let pending = music::deezer_tracks(ctx, &info);
         self.records.deezer = Some((info, pending));
     }
@@ -84,6 +102,15 @@ impl GrooveApp {
             return;
         };
         self.records.spotify = Some(spotify::spawn(ctx, move || account.record(&uri)));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_tidal(&mut self, ctx: &egui::Context, uri: String) {
+        let Some(account) = self.records.tidal_account.clone() else {
+            self.error = Some(self.prefs.lang.texts().tidal_needed.to_owned());
+            return;
+        };
+        self.records.tidal = Some(spotify::spawn(ctx, move || account.record(&uri)));
     }
 
     /// Open what a pasted link points to.
@@ -103,6 +130,12 @@ impl GrooveApp {
             #[cfg(target_arch = "wasm32")]
             Link::Spotify(_) => {
                 self.error = Some(self.prefs.lang.texts().spotify_hint.to_owned());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Link::Tidal(uri) => self.load_tidal(ctx, uri),
+            #[cfg(target_arch = "wasm32")]
+            Link::Tidal(_) => {
+                self.error = Some(self.prefs.lang.texts().tidal_needed.to_owned());
             }
         }
     }
@@ -130,11 +163,20 @@ impl GrooveApp {
         self.records.adopt = Some(playing);
     }
 
-    /// Ask Spotify for the user's playlists and saved albums.
+    /// Ask Spotify and TIDAL for the user's playlists and saved albums.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn load_library(&mut self, ctx: &egui::Context) {
         if let Some(account) = self.records.account.clone() {
             self.records.library_request = Some(spotify::spawn(ctx, move || account.library()));
+        }
+        self.load_tidal_library(ctx);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn load_tidal_library(&mut self, ctx: &egui::Context) {
+        if let Some(account) = self.records.tidal_account.clone() {
+            self.records.tidal_library_request =
+                Some(spotify::spawn(ctx, move || account.library()));
         }
     }
 
@@ -221,6 +263,8 @@ impl GrooveApp {
         self.poll_found();
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_account(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_tidal_account(ctx);
     }
 
     /// Make `info` with `tracks` the record, and go back to the timer.
@@ -349,6 +393,81 @@ impl GrooveApp {
             if let Some(link) = &self.player {
                 link.set_spotify(self.records.account.clone());
                 self.records.account_sent = true;
+            }
+        }
+    }
+}
+
+impl GrooveApp {
+    /// Start logging in to TIDAL in the browser.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn connect_tidal(&mut self, ctx: &egui::Context) {
+        if let Some(client_id) = tidal::client_id() {
+            self.records.tidal_login = Some(tidal::login(ctx, client_id));
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn disconnect_tidal(&mut self) {
+        self.records.tidal_account = None;
+        self.records.tidal_login = None;
+        self.records.tidal_library = None;
+        self.prefs.tidal = tidal::Tokens::default();
+    }
+
+    /// TIDAL records and the library loading, the login in progress and the account kept
+    /// from the last run; and keeping the tokens (TIDAL renews them) to save them.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_tidal_account(&mut self, ctx: &egui::Context) {
+        let t = self.prefs.lang.texts();
+        // A login TIDAL no longer takes: connect again from the settings.
+        let logged_out = |err: &str| err == tidal::Error::LoggedOut.to_string();
+        if let Some(result) = self.records.tidal.as_ref().and_then(Pending::poll) {
+            self.records.tidal = None;
+            match result {
+                Ok((info, tracks)) => self.set_record(ctx, info, tracks),
+                Err(err) => {
+                    if logged_out(&err) {
+                        self.disconnect_tidal();
+                    }
+                    self.error = Some(format!("{} (TIDAL: {err})", t.connection_error));
+                }
+            }
+        }
+        if let Some(result) = self
+            .records
+            .tidal_library_request
+            .as_ref()
+            .and_then(Pending::poll)
+        {
+            self.records.tidal_library_request = None;
+            match result {
+                Ok(records) => self.records.tidal_library = Some(records),
+                Err(err) => {
+                    if logged_out(&err) {
+                        self.disconnect_tidal();
+                    }
+                    self.error = Some(format!("{} (TIDAL: {err})", t.connection_error));
+                }
+            }
+        }
+        if let Some(result) = self.records.tidal_login.as_ref().and_then(Pending::poll) {
+            self.records.tidal_login = None;
+            match result {
+                Ok(account) => {
+                    self.records.tidal_account = Some(account);
+                    self.load_tidal_library(ctx);
+                }
+                Err(err) => self.error = Some(err),
+            }
+        }
+        if self.records.tidal_account.is_none() && self.records.tidal_login.is_none() {
+            self.records.tidal_account = Tidal::from_tokens(self.prefs.tidal.clone());
+        }
+        if let Some(account) = &self.records.tidal_account {
+            let tokens = account.tokens();
+            if tokens != self.prefs.tidal {
+                self.prefs.tidal = tokens;
             }
         }
     }

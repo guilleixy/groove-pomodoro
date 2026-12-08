@@ -13,10 +13,11 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The Spotify app the releases log in with (Settings → Secrets and variables → Actions →
-  # Variables). Not a secret: it shows in the login page's address. Unset: Spotify doesn't
-  # show up in the settings.
+  # The Spotify and TIDAL apps the releases log in with (Settings → Secrets and variables →
+  # Actions → Variables). Not secrets: they show in the login page's address. Unset: the
+  # service doesn't show up in the settings.
   GROOVE_SPOTIFY_CLIENT_ID: ${{ vars.GROOVE_SPOTIFY_CLIENT_ID }}
+  GROOVE_TIDAL_CLIENT_ID: ${{ vars.GROOVE_TIDAL_CLIENT_ID }}
 
 jobs:
   build:

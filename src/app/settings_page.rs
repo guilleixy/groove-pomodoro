@@ -2,7 +2,9 @@
 
 use super::header::Icon;
 use super::{GrooveApp, Page};
-use crate::widgets::settings;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::widgets::settings::Service;
+use crate::widgets::settings::{self, AccountAction};
 
 impl GrooveApp {
     pub(super) fn settings_page(&mut self, ui: &mut egui::Ui) {
@@ -11,13 +13,11 @@ impl GrooveApp {
             self.open(Page::Timer);
         }
         ui.add_space(20.0);
-        // Spotify's Web API needs the desktop app (it logs in through a local address), and a
-        // client id built in.
+        // The services' APIs need the desktop app (it logs in through a local address).
         #[cfg(not(target_arch = "wasm32"))]
-        let spotify = (crate::spotify::client_id().is_some() || self.records.account.is_some())
-            .then(|| self.spotify_status());
+        let accounts = self.accounts();
         #[cfg(target_arch = "wasm32")]
-        let spotify = None;
+        let accounts = Vec::new();
         let action = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -26,32 +26,50 @@ impl GrooveApp {
                     &mut self.pomodoro,
                     &mut self.prefs,
                     self.playing.as_ref(),
-                    spotify.as_ref(),
+                    &accounts,
                     p,
                 )
             })
             .inner;
         #[cfg(not(target_arch = "wasm32"))]
         match action {
-            Some(settings::SpotifyAction::Connect) => self.connect_spotify(ui.ctx()),
-            Some(settings::SpotifyAction::Disconnect) => self.disconnect_spotify(),
+            Some(AccountAction::Connect(Service::Spotify)) => self.connect_spotify(ui.ctx()),
+            Some(AccountAction::Disconnect(Service::Spotify)) => self.disconnect_spotify(),
+            Some(AccountAction::Connect(Service::Tidal)) => self.connect_tidal(ui.ctx()),
+            Some(AccountAction::Disconnect(Service::Tidal)) => self.disconnect_tidal(),
             None => {}
         }
         #[cfg(target_arch = "wasm32")]
-        let _: Option<settings::SpotifyAction> = action;
+        let _: Option<AccountAction> = action;
     }
 
+    /// The accounts the app can connect to: those it has a client id for.
     #[cfg(not(target_arch = "wasm32"))]
-    fn spotify_status(&self) -> settings::SpotifyStatus {
-        settings::SpotifyStatus {
-            user: self
-                .records
-                .account
-                .as_ref()
-                .map(|a| a.tokens().user)
-                .filter(|u| !u.is_empty())
-                .or_else(|| self.records.account.as_ref().map(|_| "Spotify".to_owned())),
-            waiting: self.records.login.is_some(),
+    fn accounts(&self) -> Vec<settings::AccountStatus> {
+        let named = |user: Option<String>, service: &str| {
+            user.map(|u| if u.is_empty() { service.to_owned() } else { u })
+        };
+        let mut accounts = Vec::new();
+        if crate::spotify::client_id().is_some() || self.records.account.is_some() {
+            accounts.push(settings::AccountStatus {
+                service: Service::Spotify,
+                user: named(
+                    self.records.account.as_ref().map(|a| a.tokens().user),
+                    "Spotify",
+                ),
+                waiting: self.records.login.is_some(),
+            });
         }
+        if crate::tidal::client_id().is_some() || self.records.tidal_account.is_some() {
+            accounts.push(settings::AccountStatus {
+                service: Service::Tidal,
+                user: named(
+                    self.records.tidal_account.as_ref().map(|a| a.tokens().user),
+                    "TIDAL",
+                ),
+                waiting: self.records.tidal_login.is_some(),
+            });
+        }
+        accounts
     }
 }
