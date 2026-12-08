@@ -26,7 +26,7 @@
   El texto siempre mantiene contraste suficiente para leerse, y los colores cambian con una transición suave al cambiar de álbum o de fase.
 - **También pomodoro clásico.** Enfoque, pausas corta y larga, rondas y encadenar fases configurables. Sin álbum funciona como un pomodoro normal.
 - **El contador fuera de la ventana.** En la barra de menús de macOS, o como icono con los minutos en la bandeja de Windows.
-- **Temas e idiomas.** Seis temas de color (Atardecer, Océano, Bosque, Chicle, Noche, Mono), español e inglés.
+- **Temas e idiomas.** Seis temas de color (Atardecer, Océano, Bosque, Chicle, Noche, Mono) y seis idiomas: español, inglés, francés, alemán, italiano y portugués (el del sistema, si es uno de ellos).
 - **Pequeña y sin marco.** Barra de título propia y redimensionable hasta una ventana mínima que solo muestra lo que cabe.
 
 ## Descarga

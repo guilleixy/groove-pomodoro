@@ -12,6 +12,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Spotify, in the desktop app: connect your account in Settings → Spotify (it needs Premium). The timer then plays any album or playlist on Spotify from the exact song and second, on whatever device is playing (phone, speaker, computer), in one step instead of pressing next and previous. Starting a focus block plays the record if something else is on. It works with albums and playlists from the search too: the app finds them on Spotify, and plays a playlist from elsewhere as a queue of its songs.
 - Playlists: a pasted Deezer or Spotify link (album or playlist) opens that record. With Spotify connected, the new "Your library" tab lists your playlists and saved albums.
 - TIDAL, in the desktop app: connect your account in Settings → TIDAL and your playlists and saved albums show up in "Your library", and a pasted TIDAL link (album or playlist) opens that record. The TIDAL app follows the timer through the system's media controls, matched song by song.
+- French, German, Italian and Portuguese, besides English and Spanish. The app starts in the system's language if it's one of them; pick another in Settings → Language.
 - "Playing" tab, in the music screen: shows what the player plays, and "Groove with this" makes that album or playlist the timer's record, picking up at the song and second the music is at (and starting the timer if the music plays). With Spotify connected it also shows what comes next in your queue.
 
 ### Changed

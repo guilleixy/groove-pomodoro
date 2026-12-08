@@ -26,7 +26,7 @@
   The text always keeps enough contrast to read, and colors fade smoothly when the album or the phase changes.
 - **Classic pomodoro too.** Configurable focus, short and long breaks, rounds, and auto-start. Without an album it works as a regular pomodoro timer.
 - **Timer outside the window.** In the macOS menu bar, or as an icon with the minutes left in the Windows notification area.
-- **Themes and languages.** Six color themes (Sunset, Ocean, Forest, Bubblegum, Night, Mono), English and Spanish.
+- **Themes and languages.** Six color themes (Sunset, Ocean, Forest, Bubblegum, Night, Mono), and six languages: English, Spanish, French, German, Italian and Portuguese (the system's, if it's one of them).
 - **Small and frameless.** A custom title bar, resizable down to a tiny window that only shows what fits.
 
 ## Download
