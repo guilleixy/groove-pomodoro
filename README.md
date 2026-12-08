@@ -100,7 +100,9 @@ src/
 ├── domain/              What the app is about, with no UI, service or platform
 │   ├── pomodoro.rs      Timer state machine (phases, rounds, album blocks)
 │   ├── record.rs        Albums, playlists and their songs; splitting an album in blocks
-│   └── links.rs         Pasted links to records, and links to open them in each service
+│   ├── links.rs         Pasted links to records, and links to open them in each service
+│   ├── playback.rs      A music player as the app sees it: what it plays, what it's told
+│   └── sync.rs          Keeping the player and the timer in step, both ways
 ├── services/            Music services over the network
 │   ├── task.rs          Requests in flight, polled every frame
 │   ├── http.rs          GETs on the desktop and on the web (JSONP)
@@ -109,7 +111,7 @@ src/
 │   ├── spotify.rs       Spotify Web API: login, library, playback and queue
 │   └── tidal.rs         TIDAL API: login, library, albums and playlists
 ├── platform/            The computer the app runs on
-│   ├── player/          Sync with the music player (Windows SMTC, Linux MPRIS, macOS scripts, Spotify)
+│   ├── player/          The music players on this computer (Windows SMTC, Linux MPRIS, macOS scripts)
 │   ├── sound.rs         The chimes, synthesized and played
 │   └── tray.rs          Menu bar / notification area timer
 └── ui/                  The user interface

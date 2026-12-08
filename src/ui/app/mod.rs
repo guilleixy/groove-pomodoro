@@ -8,9 +8,11 @@ mod timer_page;
 
 use std::time::Duration;
 
+use crate::domain::playback::Playing;
 use crate::domain::pomodoro::{Phase, Pomodoro};
 use crate::domain::record::{Album, AlbumSummary};
-use crate::platform::player::{self, Link, Playing};
+use crate::domain::sync;
+use crate::platform::player::{self, Link};
 use crate::platform::tray::{Tray, TrayView};
 use crate::services::task::Pending;
 use crate::ui::chameleon::{self, Backdrop, CoverColors};
@@ -100,7 +102,7 @@ pub struct GrooveApp {
     #[serde(skip)]
     playing: Option<Playing>,
     #[serde(skip)]
-    sync: player::Sync,
+    sync: sync::Sync,
 }
 
 impl GrooveApp {
@@ -247,13 +249,13 @@ impl GrooveApp {
         if !self.prefs.player_sync || !player::SUPPORTED {
             self.player = None;
             self.playing = None;
-            self.sync = player::Sync::default();
+            self.sync = sync::Sync::default();
             return;
         }
         let link = self.player.get_or_insert_with(|| Link::start(ctx));
         let players = link.players();
         let last = self.playing.as_ref().map(|p| p.id.as_str());
-        let chosen = player::choose(&players, self.album.as_ref(), last).cloned();
+        let chosen = sync::choose(&players, self.album.as_ref(), last).cloned();
         self.playing = chosen;
         let commands = self.sync.update(
             ctx.input(|i| i.time),

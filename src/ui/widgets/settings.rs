@@ -2,8 +2,9 @@
 
 use egui::{Color32, Response, Sense, Stroke, Ui, vec2};
 
+use crate::domain::playback::Playing;
 use crate::domain::pomodoro::{Pomodoro, Settings};
-use crate::platform::player::{self, Playing};
+use crate::platform::player;
 use crate::platform::sound::{Chime, SoundTheme};
 use crate::ui::i18n::Lang;
 use crate::ui::prefs::{Layout, Prefs};

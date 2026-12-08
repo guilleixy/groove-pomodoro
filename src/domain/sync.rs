@@ -11,7 +11,7 @@
 //! Whoever acted last wins. After sending a command we let the player catch up for a moment
 //! before believing what it says again, so it doesn't undo what the user just did.
 
-use super::{Command, PlayAt, Playing};
+use super::playback::{Command, PlayAt, Playing};
 use crate::domain::pomodoro::{Phase, Pomodoro};
 use crate::domain::record::{Album, Kind, simplify};
 

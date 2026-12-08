@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 
 use super::task::Pending;
 use crate::domain::links::url_encode;
+use crate::domain::playback::PlayAt;
 use crate::domain::record::{AlbumSummary, Artist, Kind, Track, id_of, simplify};
-use crate::platform::player::PlayAt;
 use crate::services::oauth::{self, now_secs};
 
 /// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.

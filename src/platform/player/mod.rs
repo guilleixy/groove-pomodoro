@@ -10,10 +10,8 @@
 //!
 //! A background thread reads every open player and sends them our commands. It reads them
 //! as soon as one says something changed (Windows and Linux players tell, through events),
-//! and a few times a second anyway. Each frame, [`choose`] picks the player to follow (the
-//! one playing our album, if any) and [`Sync`] decides what to do with it.
-
-mod sync;
+//! and a few times a second anyway. Each frame, `domain::sync::choose` picks the player to follow (the
+//! one playing our album, if any) and `domain::sync::Sync` decides what to do with it.
 
 #[cfg(target_os = "macos")]
 mod applescript;
@@ -29,7 +27,7 @@ use mpris::Backend;
 #[cfg(target_os = "windows")]
 use smtc::Backend;
 
-pub use sync::{Sync, choose};
+use crate::domain::playback::{Command, Playing, Queued};
 
 /// Whether this platform can sync with a player at all.
 pub const SUPPORTED: bool = cfg!(any(
@@ -38,68 +36,12 @@ pub const SUPPORTED: bool = cfg!(any(
     target_os = "linux"
 ));
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Command {
-    Play,
-    Pause,
-    Next,
-    Previous,
-    /// Jump to this second of the current song.
-    Seek(f64),
-    /// Play a record from one of its songs (only players with [`Playing::remote`]).
-    PlayAt(PlayAt),
-}
-
-/// Where to start playing a record.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlayAt {
-    /// The album or playlist to play from, or `None` to play `uris` as a queue.
-    pub context: Option<String>,
-    pub uris: Vec<String>,
-    /// The song to start from, if known: safer than `index` when the context's songs don't
-    /// line up with the record's.
-    pub offset_uri: Option<String>,
-    /// The song, counted from the start of the context (or of `uris`).
-    pub index: usize,
-    /// Seconds into it.
-    pub position: f64,
-}
-
 /// The [`Playing::id`] of Spotify when it's reached through its Web API.
 #[cfg_attr(
     all(target_arch = "wasm32", not(test)),
     expect(dead_code, reason = "the web has no Spotify Web API link")
 )]
 pub const SPOTIFY_REMOTE: &str = "spotify-web-api";
-
-/// A song coming up in the player's queue.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Queued {
-    pub title: String,
-    pub artist: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Playing {
-    /// Which player it is, to send it commands (unique among the open players).
-    pub id: String,
-    /// The player, as shown to the user ("Spotify").
-    pub app: String,
-    pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub playing: bool,
-    /// Seconds into the song, if the player says.
-    pub position: Option<f64>,
-    /// Length of the song in seconds, if the player says.
-    pub duration: Option<f64>,
-    /// The song's Spotify URI, and the album or playlist it plays from.
-    pub track_uri: Option<String>,
-    pub context_uri: Option<String>,
-    /// Controlled through the service's API rather than the system's media controls: it
-    /// can be told to play any record from any song ([`Command::PlayAt`]).
-    pub remote: bool,
-}
 
 /// What a player is called, from the id the system gives it: `Spotify.exe`,
 /// `AppleInc.AppleMusicWin_…!App`, `org.mpris.MediaPlayer2.spotify`…

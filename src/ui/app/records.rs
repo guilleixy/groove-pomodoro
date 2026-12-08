@@ -4,8 +4,8 @@
 
 use super::{GrooveApp, Page};
 use crate::domain::links::Link;
+use crate::domain::playback::Playing;
 use crate::domain::record::{Album, AlbumSummary, Track, simplify};
-use crate::platform::player::Playing;
 use crate::services::deezer;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::services::spotify::{self, Spotify};
