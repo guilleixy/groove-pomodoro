@@ -65,8 +65,6 @@ pub struct Prefs {
     pub volume: u8,
     /// The instrument the chime is played on.
     pub sound_theme: SoundTheme,
-    /// The client id of the user's own Spotify app, if they made one (see `spotify`).
-    pub spotify_client_id: String,
     /// The Spotify login, kept to stay logged in. (Stored with the rest of the app's state,
     /// in the user's own app data folder.)
     #[cfg(not(target_arch = "wasm32"))]
@@ -74,20 +72,6 @@ pub struct Prefs {
 }
 
 impl Prefs {
-    /// The Spotify client id to log in with: the user's own, else the built-in one.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn spotify_client_id(&self) -> Option<String> {
-        let own = self.spotify_client_id.trim();
-        if own.is_empty() {
-            crate::spotify::BUILT_IN_CLIENT_ID
-                .map(str::trim)
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-        } else {
-            Some(own.to_owned())
-        }
-    }
-
     /// Play `chime` with the chosen sound and volume (nothing if the sound is off).
     pub fn play(&self, chime: Chime) {
         if self.sound {
@@ -109,7 +93,6 @@ impl Default for Prefs {
             sound: true,
             volume: 70,
             sound_theme: SoundTheme::default(),
-            spotify_client_id: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
             spotify: crate::spotify::Tokens::default(),
         }

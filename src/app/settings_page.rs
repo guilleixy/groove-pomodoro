@@ -11,9 +11,11 @@ impl GrooveApp {
             self.open(Page::Timer);
         }
         ui.add_space(20.0);
-        // Spotify's Web API needs the desktop app (it logs in through a local address).
+        // Spotify's Web API needs the desktop app (it logs in through a local address), and a
+        // client id built in.
         #[cfg(not(target_arch = "wasm32"))]
-        let spotify = Some(self.spotify_status());
+        let spotify = (crate::spotify::client_id().is_some() || self.records.account.is_some())
+            .then(|| self.spotify_status());
         #[cfg(target_arch = "wasm32")]
         let spotify = None;
         let action = egui::ScrollArea::vertical()

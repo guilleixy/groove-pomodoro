@@ -305,8 +305,8 @@ impl GrooveApp {
     /// Start logging in to Spotify in the browser.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn connect_spotify(&mut self, ctx: &egui::Context) {
-        if let Some(client_id) = self.prefs.spotify_client_id() {
-            self.records.login = Some(spotify::login(ctx, &client_id));
+        if let Some(client_id) = spotify::client_id() {
+            self.records.login = Some(spotify::login(ctx, client_id));
         }
     }
 

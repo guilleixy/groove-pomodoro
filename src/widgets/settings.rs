@@ -178,11 +178,11 @@ pub fn settings_ui(
     action
 }
 
-/// Connecting a Spotify account, and the user's own client id.
+/// Connecting a Spotify account.
 fn spotify_rows(
     ui: &mut Ui,
     wide: bool,
-    prefs: &mut Prefs,
+    prefs: &Prefs,
     status: &SpotifyStatus,
     p: Palette,
 ) -> Option<SpotifyAction> {
@@ -207,22 +207,6 @@ fn spotify_rows(
             action = Some(SpotifyAction::Connect);
         }
     });
-    if status.user.is_none() {
-        row(
-            ui,
-            wide,
-            t.spotify_client_id,
-            Some(t.spotify_client_id_hint),
-            |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut prefs.spotify_client_id)
-                        .hint_text("abc123…")
-                        .desired_width(ui.spacing().slider_width + 60.0),
-                )
-                .on_hover_text(t.spotify_client_id_hint);
-            },
-        );
-    }
     action
 }
 

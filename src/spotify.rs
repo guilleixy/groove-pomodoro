@@ -5,10 +5,10 @@
 //! Spotify sends them back to a tiny server on [`REDIRECT_URI`]. Every call here blocks: run
 //! them off the UI thread.
 //!
-//! Since 2026 Spotify only lets an app in development mode work for its owner (who needs
-//! Premium) and five users they list in its dashboard. So besides the app's own client id
-//! (built in from `GROOVE_SPOTIFY_CLIENT_ID`), users can register their own app and paste its
-//! client id in the settings. Controlling playback needs Premium too.
+//! The app's client id is built in from `GROOVE_SPOTIFY_CLIENT_ID`; without one, Spotify
+//! doesn't show up in the settings. Since 2026 Spotify only lets an app in development mode
+//! work for its owner (who needs Premium) and the users they list in its dashboard.
+//! Controlling playback needs Premium too.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
@@ -28,8 +28,12 @@ use crate::player::PlayAt;
 pub const REDIRECT_URI: &str = "http://127.0.0.1:43117/callback";
 const REDIRECT_ADDR: &str = "127.0.0.1:43117";
 
-/// The client id built into the app, if any.
-pub const BUILT_IN_CLIENT_ID: Option<&str> = option_env!("GROOVE_SPOTIFY_CLIENT_ID");
+/// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.
+pub fn client_id() -> Option<&'static str> {
+    option_env!("GROOVE_SPOTIFY_CLIENT_ID")
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+}
 
 const API: &str = "https://api.spotify.com/v1";
 const ACCOUNTS: &str = "https://accounts.spotify.com";
