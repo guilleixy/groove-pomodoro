@@ -59,13 +59,21 @@ impl GrooveApp {
                 .x
         });
         let size = 11.0 * (room / natural).clamp(0.6, 1.0);
-        ui.painter().text(
-            row.left_center(),
-            Align2::LEFT_CENTER,
-            title,
-            theme::display(size),
-            p.ink,
-        );
+        // In a narrow window the title is cut short (with "…"), or left out if even that
+        // doesn't fit, rather than running under the buttons.
+        if room >= 24.0 {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                title.to_owned(),
+                theme::display(size),
+                p.ink,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+            let galley = ui.fonts(|f| f.layout_job(job));
+            let pos = Align2::LEFT_CENTER
+                .align_size_within_rect(galley.size(), row)
+                .min;
+            ui.painter().galley(pos, galley, p.ink);
+        }
 
         let mut clicked = None;
         for (i, icon) in buttons.iter().enumerate() {

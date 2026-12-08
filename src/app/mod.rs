@@ -383,10 +383,14 @@ impl eframe::App for GrooveApp {
         }
 
         // The window is transparent, so this rounded frame is what gives it its shape.
+        // Smaller margins in a small window, to leave room for the content.
+        let screen = ctx.screen_rect().size();
+        let margin_x = if screen.x < 360.0 { 12 } else { 24 };
+        let margin_y = if screen.y < 300.0 { 10 } else { 18 };
         let frame = egui::Frame::new()
             .fill(self.palette().bg)
             .corner_radius(if maximized { 0 } else { 14 })
-            .inner_margin(egui::Margin::symmetric(24, 18));
+            .inner_margin(egui::Margin::symmetric(margin_x, margin_y));
         egui::CentralPanel::default()
             .frame(frame)
             .show(ctx, |ui| match self.page {

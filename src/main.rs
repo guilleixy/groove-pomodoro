@@ -9,7 +9,7 @@ fn main() -> eframe::Result {
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([440.0, 600.0])
-            .with_min_inner_size([300.0, 240.0])
+            .with_min_inner_size([220.0, 190.0])
             // We draw our own title bar and rounded corners.
             .with_decorations(false)
             .with_transparent(true)

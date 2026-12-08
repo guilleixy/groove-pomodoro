@@ -18,6 +18,7 @@ impl GrooveApp {
                     &mut self.pomodoro,
                     &mut self.prefs,
                     self.playing.as_ref(),
+                    p,
                 );
             });
     }

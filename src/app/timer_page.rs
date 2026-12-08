@@ -24,6 +24,8 @@ const DISC_RPM: f32 = 5.0;
 /// How much of the "now playing" block fits on screen.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Detail {
+    /// Nothing: only the clock and the controls fit.
+    None,
     /// Only the song title.
     Title,
     /// Title and the album bar.
@@ -160,6 +162,7 @@ impl GrooveApp {
         let full_height = ui.max_rect().bottom() - ui.cursor().top();
         // The shorter the window, the less we show.
         let (detail, play_size) = match full_height {
+            h if h < 170.0 => (Detail::None, 40.0),
             h if h < 210.0 => (Detail::Title, 44.0),
             h if h < 300.0 => (Detail::TitleBar, 52.0),
             h if h < 420.0 => (Detail::Full, 60.0),
@@ -168,6 +171,7 @@ impl GrooveApp {
         let font = theme::display((width * 0.16).clamp(28.0, 84.0).min(full_height * 0.18));
         let clock_h = ui.fonts(|f| f.row_height(&font));
         let now_playing_h = match (self.album.is_some(), detail) {
+            (_, Detail::None) => 0.0,
             (false, _) | (true, Detail::Title) => 30.0,
             (true, Detail::TitleBar) => 70.0,
             (true, Detail::Full) => 156.0,
@@ -191,7 +195,8 @@ impl GrooveApp {
             ui.add_space(gap);
 
             // Controls: reset · play · skip
-            let (row, _) = ui.allocate_exact_size(vec2(220.0, play_size), egui::Sense::hover());
+            let (row, _) =
+                ui.allocate_exact_size(vec2(width.min(220.0), play_size), egui::Sense::hover());
             let play = Rect::from_center_size(row.center(), Vec2::splat(play_size));
             if groove::play_button(ui, play, self.pomodoro.is_running(), p.ink, p.bg).clicked() {
                 self.pomodoro.toggle();
@@ -212,8 +217,10 @@ impl GrooveApp {
                 self.pomodoro.skip();
             }
 
-            ui.add_space(gap);
-            self.now_playing(ui, p, track, width, detail);
+            if detail != Detail::None {
+                ui.add_space(gap);
+                self.now_playing(ui, p, track, width, detail);
+            }
         });
     }
 

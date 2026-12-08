@@ -9,6 +9,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Changed
 
 - Mosaic and Cover: while focusing (the album plays), the colors over the cover follow its tone, so a dark cover stays dark. In breaks they take the opposite tone, which sets the break apart. Before, a dark cover could turn light while focusing and dark in breaks.
+- The settings fit narrow windows: below a certain width each label goes above its options, and the options wrap instead of overlapping.
+- The window can be made smaller (down to 220×190). In a very short window the timer shows only the clock and its controls, and a header title that doesn't fit is cut short.
+
+### Fixed
+
+- Mosaic and Cover: the buttons, fields and selected options in the settings and album screens were filled in nearly the same color as their text, which made them unreadable. Fills now always leave the text readable (WCAG AA), and faded text never drops below that contrast.
+
+### Changed
+
+- Mosaic and Cover: while focusing (the album plays), the colors over the cover follow its tone, so a dark cover stays dark. In breaks they take the opposite tone, which sets the break apart. Before, a dark cover could turn light while focusing and dark in breaks.
 
 ### Fixed
 
