@@ -17,9 +17,12 @@ use serde_json::{Value, json};
 
 use super::task::Pending;
 use crate::domain::links::url_encode;
-use crate::domain::playback::PlayAt;
+use crate::domain::playback::{Command, PlayAt, Playing, Queued, Remote, RemoteError};
 use crate::domain::record::{AlbumSummary, Artist, Kind, Track, id_of, simplify};
 use crate::services::oauth::{self, now_secs};
+
+/// The [`Playing::id`] of Spotify reached through its Web API.
+const REMOTE_ID: &str = "spotify-web-api";
 
 /// The client id built into the app (from `GROOVE_SPOTIFY_CLIENT_ID`, see `build.rs`), if any.
 pub fn client_id() -> Option<&'static str> {
@@ -76,29 +79,6 @@ impl std::fmt::Display for Error {
 }
 
 type Result<T> = std::result::Result<T, Error>;
-
-/// What Spotify is playing, on which device.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct State {
-    pub device: String,
-    pub playing: bool,
-    pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub track_uri: Option<String>,
-    /// The album or playlist it plays from.
-    pub context_uri: Option<String>,
-    /// Seconds.
-    pub position: f64,
-    pub duration: f64,
-}
-
-/// A song in the queue.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct QueuedTrack {
-    pub title: String,
-    pub artist: String,
-}
 
 /// Asks Spotify for tokens with `pairs` (a login code or a refresh token).
 fn token_request(pairs: &[(&str, &str)]) -> Result<Value> {
@@ -371,7 +351,7 @@ impl Spotify {
     }
 
     /// What's playing, on which device (`None` if nothing is).
-    pub fn state(&self) -> Result<Option<State>> {
+    fn now_playing(&self) -> Result<Option<Playing>> {
         let Some(p) = self.call("GET", "/me/player?additional_types=track", None)? else {
             return Ok(None);
         };
@@ -379,24 +359,30 @@ impl Spotify {
         if item.is_null() {
             return Ok(None);
         }
-        Ok(Some(State {
-            device: p["device"]["name"].as_str().unwrap_or_default().to_owned(),
-            playing: p["is_playing"].as_bool().unwrap_or(false),
+        let device = p["device"]["name"].as_str().unwrap_or_default();
+        Ok(Some(Playing {
+            id: REMOTE_ID.to_owned(),
+            app: format!("Spotify · {device}"),
             title: item["name"].as_str().unwrap_or_default().to_owned(),
             artist: artists(item),
             album: item["album"]["name"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned(),
+            playing: p["is_playing"].as_bool().unwrap_or(false),
+            position: Some(p["progress_ms"].as_f64().unwrap_or(0.0) / 1000.0),
+            duration: item["duration_ms"]
+                .as_f64()
+                .map(|ms| ms / 1000.0)
+                .filter(|&d| d > 0.0),
             track_uri: item["uri"].as_str().map(str::to_owned),
             context_uri: p["context"]["uri"].as_str().map(str::to_owned),
-            position: p["progress_ms"].as_f64().unwrap_or(0.0) / 1000.0,
-            duration: item["duration_ms"].as_f64().unwrap_or(0.0) / 1000.0,
+            remote: true,
         }))
     }
 
     /// The songs coming up next.
-    pub fn queue(&self) -> Result<Vec<QueuedTrack>> {
+    fn up_next(&self) -> Result<Vec<Queued>> {
         let q = self
             .call("GET", "/me/player/queue", None)?
             .unwrap_or_default();
@@ -404,7 +390,7 @@ impl Spotify {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|t| QueuedTrack {
+            .map(|t| Queued {
                 title: t["name"].as_str().unwrap_or_default().to_owned(),
                 artist: artists(t),
             })
@@ -412,7 +398,7 @@ impl Spotify {
     }
 
     /// Plays from `at`, on the active device (or, if none is active, the first one open).
-    pub fn play_at(&self, at: &PlayAt) -> Result<()> {
+    fn play_at(&self, at: &PlayAt) -> Result<()> {
         let mut body = match &at.context {
             Some(context) => json!({ "context_uri": context }),
             None => json!({ "uris": at.uris }),
@@ -446,30 +432,69 @@ impl Spotify {
             .ok_or(Error::NoDevice)
     }
 
-    pub fn resume(&self) -> Result<()> {
+    fn resume(&self) -> Result<()> {
         self.call("PUT", "/me/player/play", None).map(drop)
     }
 
-    pub fn pause(&self) -> Result<()> {
+    fn pause(&self) -> Result<()> {
         self.call("PUT", "/me/player/pause", None).map(drop)
     }
 
-    pub fn next(&self) -> Result<()> {
+    fn next(&self) -> Result<()> {
         self.call("POST", "/me/player/next", None).map(drop)
     }
 
-    pub fn previous(&self) -> Result<()> {
+    fn previous(&self) -> Result<()> {
         self.call("POST", "/me/player/previous", None).map(drop)
     }
 
     /// Jumps to `secs` into the current song.
-    pub fn seek(&self, secs: f64) -> Result<()> {
+    fn seek(&self, secs: f64) -> Result<()> {
         self.call(
             "PUT",
             &format!("/me/player/seek?position_ms={}", (secs * 1000.0) as u64),
             None,
         )
         .map(drop)
+    }
+}
+
+impl From<Error> for RemoteError {
+    fn from(err: Error) -> Self {
+        match err {
+            Error::LoggedOut => Self::LoggedOut,
+            Error::RateLimited(wait) => Self::RateLimited(wait),
+            other => Self::Other(other.to_string()),
+        }
+    }
+}
+
+impl Remote for Spotify {
+    fn app(&self) -> &'static str {
+        "Spotify"
+    }
+
+    fn id(&self) -> &'static str {
+        REMOTE_ID
+    }
+
+    fn playing(&self) -> std::result::Result<Option<Playing>, RemoteError> {
+        Ok(self.now_playing()?)
+    }
+
+    fn queue(&self) -> std::result::Result<Vec<Queued>, RemoteError> {
+        Ok(self.up_next()?)
+    }
+
+    fn send(&self, command: &Command) -> std::result::Result<(), RemoteError> {
+        Ok(match command {
+            Command::Play => self.resume(),
+            Command::Pause => self.pause(),
+            Command::Next => self.next(),
+            Command::Previous => self.previous(),
+            Command::Seek(secs) => self.seek(*secs),
+            Command::PlayAt(at) => self.play_at(at),
+        }?)
     }
 }
 

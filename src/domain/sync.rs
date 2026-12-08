@@ -562,7 +562,7 @@ mod tests {
             t.spotify = Some(format!("spotify:track:{i}"));
         }
         Playing {
-            id: crate::platform::player::SPOTIFY_REMOTE.to_owned(),
+            id: "spotify-web-api".to_owned(),
             remote: true,
             ..playing("Yesterday", false, 0.0)
         }

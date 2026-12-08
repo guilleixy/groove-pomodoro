@@ -228,8 +228,8 @@ impl GrooveApp {
                     }
                 });
         }
-        if let Some(err) = self.player.as_ref().and_then(|l| l.spotify_error()) {
-            ui.label(egui::RichText::new(format!("Spotify: {err}")).color(p.soft(0.6)));
+        if let Some(err) = self.player.as_ref().and_then(|l| l.remote_error()) {
+            ui.label(egui::RichText::new(err).color(p.soft(0.6)));
         }
     }
 

@@ -384,7 +384,12 @@ impl GrooveApp {
         }
         if !self.records.account_sent {
             if let Some(link) = &self.player {
-                link.set_spotify(self.records.account.clone());
+                link.set_remote(
+                    self.records
+                        .account
+                        .clone()
+                        .map(|a| Box::new(a) as Box<dyn crate::domain::playback::Remote>),
+                );
                 self.records.account_sent = true;
             }
         }

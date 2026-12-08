@@ -27,7 +27,7 @@ use mpris::Backend;
 #[cfg(target_os = "windows")]
 use smtc::Backend;
 
-use crate::domain::playback::{Command, Playing, Queued};
+use crate::domain::playback::{Command, Playing, Queued, Remote};
 
 /// Whether this platform can sync with a player at all.
 pub const SUPPORTED: bool = cfg!(any(
@@ -35,13 +35,6 @@ pub const SUPPORTED: bool = cfg!(any(
     target_os = "macos",
     target_os = "linux"
 ));
-
-/// The [`Playing::id`] of Spotify when it's reached through its Web API.
-#[cfg_attr(
-    all(target_arch = "wasm32", not(test)),
-    expect(dead_code, reason = "the web has no Spotify Web API link")
-)]
-pub const SPOTIFY_REMOTE: &str = "spotify-web-api";
 
 /// What a player is called, from the id the system gives it: `Spotify.exe`,
 /// `AppleInc.AppleMusicWin_…!App`, `org.mpris.MediaPlayer2.spotify`…
@@ -100,20 +93,24 @@ impl Link {
         self.0.send(id, command);
     }
 
-    /// Reach Spotify through its Web API (on every device) instead of the media controls.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn set_spotify(&self, spotify: Option<crate::services::spotify::Spotify>) {
-        self.0.set_spotify(spotify);
+    /// Reach a player through a service's API (Spotify, on every device) instead of the
+    /// media controls.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "the web reaches no service's player")
+    )]
+    pub fn set_remote(&self, remote: Option<Box<dyn Remote>>) {
+        self.0.set_remote(remote);
     }
 
-    /// What Spotify plays next, if it's reached through its Web API.
+    /// What the remote player plays next.
     pub fn queue(&self) -> Vec<Queued> {
         self.0.queue()
     }
 
-    /// The last thing that went wrong with Spotify's Web API.
-    pub fn spotify_error(&self) -> Option<String> {
-        self.0.spotify_error()
+    /// The last thing that went wrong with the remote player, with its name.
+    pub fn remote_error(&self) -> Option<String> {
+        self.0.remote_error()
     }
 }
 
@@ -125,7 +122,7 @@ type Wake = std::sync::Arc<dyn Fn() -> bool + Send + std::marker::Sync>;
 /// No player to talk to on this platform.
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod native {
-    use super::{Command, Playing};
+    use super::{Command, Playing, Queued, Remote};
 
     pub struct Native;
 
@@ -141,14 +138,13 @@ mod native {
 
         pub fn send(&self, _id: &str, _command: Command) {}
 
-        #[cfg(not(target_arch = "wasm32"))]
-        pub fn set_spotify(&self, _spotify: Option<crate::services::spotify::Spotify>) {}
+        pub fn set_remote(&self, _remote: Option<Box<dyn Remote>>) {}
 
-        pub fn queue(&self) -> Vec<super::Queued> {
+        pub fn queue(&self) -> Vec<Queued> {
             Vec::new()
         }
 
-        pub fn spotify_error(&self) -> Option<String> {
+        pub fn remote_error(&self) -> Option<String> {
             None
         }
     }
@@ -160,11 +156,11 @@ mod native {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{Backend, Command, Playing, Queued, SPOTIFY_REMOTE, Wake};
-    use crate::services::spotify::{self, Spotify};
+    use super::{Backend, Command, Playing, Queued, Remote, Wake};
+    use crate::domain::playback::RemoteError;
 
-    /// Spotify's state is read at most this often (its Web API has no events).
-    const SPOTIFY_EVERY: Duration = Duration::from_millis(900);
+    /// The remote player is read at most this often (services' APIs have no events).
+    const REMOTE_EVERY: Duration = Duration::from_millis(900);
     /// And its queue, which changes less.
     const QUEUE_EVERY: Duration = Duration::from_secs(5);
 
@@ -173,7 +169,7 @@ mod native {
         players: Vec<Playing>,
         read_at: Instant,
         queue: Vec<Queued>,
-        spotify_error: Option<String>,
+        remote_error: Option<String>,
     }
 
     type Shared = Arc<Mutex<Found>>;
@@ -181,7 +177,7 @@ mod native {
     enum Msg {
         /// Send a command to the player with this id.
         Command(String, Command),
-        Spotify(Option<Spotify>),
+        Remote(Option<Box<dyn Remote>>),
         /// A player changed: read them now.
         Wake,
         Stop,
@@ -198,7 +194,7 @@ mod native {
                 players: Vec::new(),
                 read_at: Instant::now(),
                 queue: Vec::new(),
-                spotify_error: None,
+                remote_error: None,
             }));
             let (tx, rx) = channel();
             let wake_tx = Mutex::new(tx.clone());
@@ -224,15 +220,7 @@ mod native {
                 .players
                 .iter()
                 .cloned()
-                .map(|mut p| {
-                    if p.playing {
-                        p.position = p.position.map(|pos| {
-                            let pos = pos + elapsed;
-                            p.duration.map_or(pos, |d| pos.min(d))
-                        });
-                    }
-                    p
-                })
+                .map(|p| moved_on(p, elapsed))
                 .collect()
         }
 
@@ -240,8 +228,8 @@ mod native {
             self.tx.send(Msg::Command(id.to_owned(), command)).ok();
         }
 
-        pub fn set_spotify(&self, spotify: Option<Spotify>) {
-            self.tx.send(Msg::Spotify(spotify)).ok();
+        pub fn set_remote(&self, remote: Option<Box<dyn Remote>>) {
+            self.tx.send(Msg::Remote(remote)).ok();
         }
 
         pub fn queue(&self) -> Vec<Queued> {
@@ -251,8 +239,8 @@ mod native {
                 .unwrap_or_default()
         }
 
-        pub fn spotify_error(&self) -> Option<String> {
-            self.shared.lock().ok()?.spotify_error.clone()
+        pub fn remote_error(&self) -> Option<String> {
+            self.shared.lock().ok()?.remote_error.clone()
         }
     }
 
@@ -262,29 +250,40 @@ mod native {
         }
     }
 
+    /// `player` as it is `elapsed` seconds after it was read.
+    fn moved_on(mut player: Playing, elapsed: f64) -> Playing {
+        if player.playing {
+            player.position = player.position.map(|pos| {
+                let pos = pos + elapsed;
+                player.duration.map_or(pos, |d| pos.min(d))
+            });
+        }
+        player
+    }
+
     /// The background thread's state.
     struct Worker {
         backend: Backend,
-        spotify: Option<Spotify>,
-        /// Spotify's state as last read, and when.
-        spotify_state: Option<(spotify::State, Instant)>,
-        /// Don't call Spotify before this (it asked us to slow down).
-        spotify_pause: Option<Instant>,
+        remote: Option<Box<dyn Remote>>,
+        /// What the remote player played when last read, and when.
+        remote_read: Option<(Option<Playing>, Instant)>,
+        /// Don't call the remote player before this (it asked us to slow down).
+        remote_pause: Option<Instant>,
         queue: Vec<Queued>,
         queue_read: Option<Instant>,
-        spotify_error: Option<String>,
+        remote_error: Option<String>,
     }
 
     impl Worker {
         fn new(wake: Wake) -> Self {
             Self {
                 backend: Backend::new(wake),
-                spotify: None,
-                spotify_state: None,
-                spotify_pause: None,
+                remote: None,
+                remote_read: None,
+                remote_pause: None,
                 queue: Vec::new(),
                 queue_read: None,
-                spotify_error: None,
+                remote_error: None,
             }
         }
 
@@ -306,8 +305,8 @@ mod native {
                             return;
                         }
                         if sent {
-                            // Read Spotify again now, to see the command's effect.
-                            self.spotify_state = None;
+                            // Read the remote player again now, to see the command's effect.
+                            self.remote_read = None;
                             self.queue_read = None;
                         }
                     }
@@ -320,7 +319,7 @@ mod native {
                     shared.players.clone_from(&now);
                     shared.read_at = Instant::now();
                     shared.queue.clone_from(&self.queue);
-                    shared.spotify_error.clone_from(&self.spotify_error);
+                    shared.remote_error.clone_from(&self.remote_error);
                 }
                 // Wake the app up if something changed that it didn't see coming.
                 if changed(&last, &now, Backend::POLL) {
@@ -336,18 +335,23 @@ mod native {
             for msg in messages {
                 match msg {
                     Msg::Command(id, command) => {
-                        if id == SPOTIFY_REMOTE {
-                            self.send_spotify(&command);
-                        } else {
-                            self.backend.send(&id, &command);
+                        match &self.remote {
+                            Some(remote) if remote.id() == id => {
+                                let result = remote.send(&command);
+                                if let Err(err) = result {
+                                    log::warn!("{} didn't take {command:?}: {err}", remote.app());
+                                    self.note(&err);
+                                }
+                            }
+                            _ => self.backend.send(&id, &command),
                         }
                         sent = true;
                     }
-                    Msg::Spotify(spotify) => {
-                        self.spotify = spotify;
-                        self.spotify_state = None;
+                    Msg::Remote(remote) => {
+                        self.remote = remote;
+                        self.remote_read = None;
                         self.queue.clear();
-                        self.spotify_error = None;
+                        self.remote_error = None;
                     }
                     Msg::Wake => {}
                     Msg::Stop => return None,
@@ -356,103 +360,61 @@ mod native {
             Some(sent)
         }
 
-        fn send_spotify(&mut self, command: &Command) {
-            let Some(spotify) = &self.spotify else {
-                return;
-            };
-            let result = match command {
-                Command::Play => spotify.resume(),
-                Command::Pause => spotify.pause(),
-                Command::Next => spotify.next(),
-                Command::Previous => spotify.previous(),
-                Command::Seek(secs) => spotify.seek(*secs),
-                Command::PlayAt(at) => spotify.play_at(at),
-            };
-            if let Err(err) = result {
-                log::warn!("Spotify didn't take {command:?}: {err}");
-                self.note(&err);
-            }
-        }
-
-        /// Remembers what went wrong, and backs off if Spotify asked to.
-        fn note(&mut self, err: &spotify::Error) {
+        /// Remembers what went wrong, and backs off if the remote player asked to.
+        fn note(&mut self, err: &RemoteError) {
+            let app = self.remote.as_ref().map_or("", |r| r.app());
+            self.remote_error = Some(format!("{app}: {err}"));
             match err {
-                spotify::Error::RateLimited(wait) => {
-                    self.spotify_pause = Some(Instant::now() + *wait);
+                RemoteError::RateLimited(wait) => {
+                    self.remote_pause = Some(Instant::now() + *wait);
                 }
-                spotify::Error::LoggedOut => self.spotify = None,
-                _ => {}
+                RemoteError::LoggedOut => self.remote = None,
+                RemoteError::Other(_) => {}
             }
-            self.spotify_error = Some(err.to_string());
         }
 
-        /// Every player. With Spotify reached through its Web API, that stands for the
-        /// Spotify app the media controls see.
+        /// Every player. The remote player stands for its app as the media controls see it.
         fn read(&mut self) -> Vec<Playing> {
             let mut players = self.backend.read();
-            if let Some(state) = self.read_spotify() {
-                players.retain(|p| p.app != "Spotify");
-                players.insert(
-                    0,
-                    Playing {
-                        id: SPOTIFY_REMOTE.to_owned(),
-                        app: format!("Spotify · {}", state.device),
-                        title: state.title,
-                        artist: state.artist,
-                        album: state.album,
-                        playing: state.playing,
-                        position: Some(state.position),
-                        duration: Some(state.duration).filter(|&d| d > 0.0),
-                        track_uri: state.track_uri,
-                        context_uri: state.context_uri,
-                        remote: true,
-                    },
-                );
+            if let Some(remote) = self.read_remote() {
+                if let Some(app) = self.remote.as_ref().map(|r| r.app()) {
+                    players.retain(|p| p.app != app);
+                }
+                players.insert(0, remote);
             }
             players
         }
 
-        /// Spotify's state, moved on to now (read again when due).
-        fn read_spotify(&mut self) -> Option<spotify::State> {
-            let spotify = self.spotify.clone()?;
+        /// What the remote player plays, moved on to now (read again when due).
+        fn read_remote(&mut self) -> Option<Playing> {
             let paused = self
-                .spotify_pause
+                .remote_pause
                 .is_some_and(|until| Instant::now() < until);
             let due = self
-                .spotify_state
+                .remote_read
                 .as_ref()
-                .is_none_or(|(_, at)| at.elapsed() >= SPOTIFY_EVERY);
+                .is_none_or(|(_, at)| at.elapsed() >= REMOTE_EVERY);
             if due && !paused {
-                match spotify.state() {
-                    Ok(Some(state)) => {
-                        self.spotify_state = Some((state, Instant::now()));
-                        self.spotify_error = None;
+                let remote = self.remote.as_ref()?;
+                match remote.playing() {
+                    Ok(playing) => {
+                        self.remote_read = Some((playing, Instant::now()));
+                        self.remote_error = None;
                     }
-                    Ok(None) => self.spotify_state = None,
                     Err(err) => self.note(&err),
                 }
                 if self.queue_read.is_none_or(|at| at.elapsed() >= QUEUE_EVERY) {
                     self.queue_read = Some(Instant::now());
-                    match spotify.queue() {
-                        Ok(queue) => {
-                            self.queue = queue
-                                .into_iter()
-                                .map(|q| Queued {
-                                    title: q.title,
-                                    artist: q.artist,
-                                })
-                                .collect();
-                        }
-                        Err(err) => self.note(&err),
+                    match self.remote.as_ref().map(|r| r.queue()) {
+                        Some(Ok(queue)) => self.queue = queue,
+                        Some(Err(err)) => self.note(&err),
+                        None => {}
                     }
                 }
             }
-            let (state, at) = self.spotify_state.as_ref()?;
-            let mut state = state.clone();
-            if state.playing {
-                state.position = (state.position + at.elapsed().as_secs_f64()).min(state.duration);
-            }
-            Some(state)
+            self.remote.as_ref()?;
+            let (playing, at) = self.remote_read.as_ref()?;
+            Some(moved_on(playing.clone()?, at.elapsed().as_secs_f64()))
         }
     }
 
