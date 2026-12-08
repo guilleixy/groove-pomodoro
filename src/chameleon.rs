@@ -204,7 +204,7 @@ struct Swatch {
     weight: f32,
 }
 
-/// Groups `colors` into at most `k` swatches (dropping specks and merging look-alikes), and
+/// Groups `colors` into at most `k` swatches (dropping specks and merging swatches that look the same), and
 /// says which swatch each color went to.
 fn kmeans(colors: &[Lab], k: usize) -> (Vec<Swatch>, Vec<u8>) {
     // Start from colors far apart from each other, beginning with the average.
