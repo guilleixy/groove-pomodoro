@@ -14,7 +14,7 @@ With *Music player* sync on (it is by default), the app reads what your music pl
 
 ## What is sent over the internet
 
-When you search for music, the text you type is sent to the [Deezer API](https://developers.deezer.com/) to find matching albums and playlists, and the app downloads their track lists and cover images from Deezer. When you click "Groove with this", the artist and album that's playing are searched on Deezer the same way (or, with Spotify connected and a Spotify record playing, asked of Spotify). Nothing else is sent: not your settings, not how you use the timer. The "Open in…" menu only opens the album's search page of the service you pick in your browser. Deezer handles those requests under its own [privacy policy](https://www.deezer.com/legal/personal-datas).
+When you search for music, the text you type is sent to the [Deezer API](https://developers.deezer.com/) to find matching albums, and the app downloads their track lists and cover images from Deezer. When you click "Groove with this", the artist and album that's playing are searched on Deezer the same way (or, with Spotify connected and a Spotify record playing, asked of Spotify). Nothing else is sent: not your settings, not how you use the timer. The "Open in…" menu only opens the album's search page of the service you pick in your browser. Deezer handles those requests under its own [privacy policy](https://www.deezer.com/legal/personal-datas).
 
 ## Spotify (optional, desktop app)
 

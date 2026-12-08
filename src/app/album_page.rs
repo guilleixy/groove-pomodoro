@@ -1,4 +1,4 @@
-//! Picking a record: searching albums and public playlists (or pasting a link), the user's
+//! Picking a record: searching albums (or pasting a link to an album or playlist), the user's
 //! Spotify and TIDAL libraries, or whatever is playing now.
 
 use egui::{Color32, vec2};
@@ -78,7 +78,6 @@ impl GrooveApp {
     fn status(&self, ui: &mut egui::Ui, p: Palette) {
         if self.search_request.is_some()
             || self.records.library_request.is_some()
-            || self.records.playlist_search.is_some()
             || self.records.tidal_library_request.is_some()
             || self.records.busy()
         {
@@ -103,12 +102,10 @@ impl GrooveApp {
 
         let searched = self.query.trim().chars().count() >= MIN_QUERY_CHARS
             && music::parse_link(&self.query).is_none();
-        let waiting = self.search_request.is_some() || self.records.playlist_search.is_some();
         if searched
-            && !waiting
+            && self.search_request.is_none()
             && self.search_due.is_none()
             && self.results.is_empty()
-            && self.records.playlists.is_empty()
             && self.error.is_none()
         {
             ui.label(egui::RichText::new(t.no_results).color(p.soft(0.7)));
@@ -120,21 +117,8 @@ impl GrooveApp {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let sections = [
-                    (t.albums, &self.results),
-                    (t.playlists, &self.records.playlists),
-                ];
-                let both = sections.iter().all(|(_, list)| !list.is_empty());
-                for (title, list) in sections {
-                    if both && !list.is_empty() {
-                        section_title(ui, title, p);
-                    }
-                    clicked = clicked
-                        .take()
-                        .or(record_list(ui, list, current.as_deref(), p, t));
-                }
-                if current.is_some() && self.results.is_empty() && self.records.playlists.is_empty()
-                {
+                clicked = record_list(ui, &self.results, current.as_deref(), p, t);
+                if current.is_some() && self.results.is_empty() {
                     ui.add_space(8.0);
                     remove = ui
                         .add(egui::Button::new(t.remove_album).frame(false))
@@ -273,17 +257,13 @@ impl GrooveApp {
         self.error = None;
         if let Some(link) = music::parse_link(query) {
             self.results.clear();
-            self.records.playlists.clear();
             self.open_link(ctx, link);
         } else if query.chars().count() < MIN_QUERY_CHARS {
             self.results.clear();
-            self.records.playlists.clear();
             self.search_request = None;
-            self.records.playlist_search = None;
         } else {
-            // Replacing the pending requests drops any older, now stale, answers.
+            // Replacing the pending request drops any older, now stale, answer.
             self.search_request = Some(music::search_albums(ctx, query));
-            self.records.playlist_search = Some(music::search_playlists(ctx, query));
         }
     }
 }

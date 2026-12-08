@@ -1,6 +1,7 @@
 //! Albums and playlists to groove with, and their track lists.
 //!
-//! Search uses the public Deezer API (no key needed), which also reads any public playlist.
+//! Search uses the public Deezer API (no key needed) for albums; it also reads a playlist
+//! whose link is pasted.
 //! Records from Spotify and TIDAL (see `spotify`, `tidal`) use the same types.
 //!
 //! The desktop app uses plain HTTP requests. Browsers block those (Deezer's API sends no CORS
@@ -350,15 +351,6 @@ pub fn search_albums(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSumma
     fetch_list(
         ctx,
         &format!("{API}/search/album?q={}&limit=25", url_encode(query)),
-    )
-}
-
-/// Public playlists whose title matches `query`.
-pub fn search_playlists(ctx: &egui::Context, query: &str) -> Pending<Vec<AlbumSummary>> {
-    fetch_list_as(
-        ctx,
-        &format!("{API}/search/playlist?q={}&limit=10", url_encode(query)),
-        |p: DeezerPlaylist| AlbumSummary::from(p),
     )
 }
 

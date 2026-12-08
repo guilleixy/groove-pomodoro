@@ -20,9 +20,6 @@ type Found = (Option<String>, Vec<Option<String>>);
 /// Requests about records, in flight.
 #[derive(Default)]
 pub(super) struct Records {
-    /// Playlists found by the current search (albums are in `GrooveApp::results`).
-    pub playlists: Vec<AlbumSummary>,
-    pub playlist_search: Option<Pending<Vec<AlbumSummary>>>,
     /// A pasted Deezer link, before its tracks load.
     link: Option<Pending<AlbumSummary>>,
     /// A Deezer record whose tracks are loading.
@@ -185,15 +182,6 @@ impl GrooveApp {
         let t = self.prefs.lang.texts();
         let failed = |err: String| Some(format!("{} ({err})", t.connection_error));
 
-        if let Some(result) = self
-            .records
-            .playlist_search
-            .as_ref()
-            .and_then(Pending::poll)
-        {
-            self.records.playlist_search = None;
-            self.records.playlists = result.unwrap_or_default();
-        }
         if let Some(result) = self.records.link.as_ref().and_then(Pending::poll) {
             self.records.link = None;
             match result {

@@ -11,7 +11,7 @@
 
 ## Features
 
-- **Album-length focus.** Search any album or public playlist (via the public Deezer API), or paste a Deezer, Spotify or TIDAL link, and the album sets the rhythm: it's split into blocks of about your focus length (a 50 min album with 25 min focus → 2 blocks), cutting at the end of a song so a break never stops one halfway.
+- **Album-length focus.** Search any album (via the public Deezer API), or paste a Deezer, Spotify or TIDAL link to an album or playlist, and the album sets the rhythm: it's split into blocks of about your focus length (a 50 min album with 25 min focus → 2 blocks), cutting at the end of a song so a break never stops one halfway.
 - **Follow the groove.** See the song that should be playing, its progress, and the whole album as a bar with a segment per song. Click a song to jump to it.
 - **In sync with your player.** The timer and the music player you're using (Spotify, TIDAL, Apple Music, YouTube Music in the browser…) move together, both ways: start or pause the focus and the music starts or pauses, breaks pause it, and clicking a song takes the player there. Pause the music, skip a song or scrub it in the player, and the timer follows. It goes through the system's media controls, so there's no account to connect. "Open in…" finds the album in your service. On macOS only Spotify and Music can be synced (macOS doesn't let apps control other players).
 - **Spotify, the rich way.** In the desktop app, connect your Spotify Premium account and the timer plays any album or playlist from the exact song and second, on any device. Your playlists and saved albums show up when picking music, and the "Playing" tab shows your queue.
