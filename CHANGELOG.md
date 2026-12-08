@@ -15,7 +15,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - The Windows executable has its icon and version information.
-- Code signing policy, to sign the Windows releases through SignPath Foundation.
 
 ### Changed
 

@@ -129,5 +129,3 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
-          body: |
-            See the [code signing policy](https://github.com/guilleixy/groove-pomodoro#code-signing-policy).

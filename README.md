@@ -21,7 +21,7 @@
 
 ## Download
 
-Get the latest version from the [Releases](https://github.com/guilleixy/groove-pomodoro/releases) page. See also the [code signing policy](#code-signing-policy).
+Get the latest version from the [Releases](https://github.com/guilleixy/groove-pomodoro/releases) page.
 
 - **macOS** (Apple Silicon and Intel): download `…-macos-universal.zip`, unzip it and drag **Groove Pomodoro.app** to *Applications*.
   The app isn't signed with an Apple developer account, so the first time macOS blocks it. Allow it once:
@@ -98,21 +98,6 @@ Contributions are welcome: bug reports, ideas, translations and code. See [CONTR
 - Built with [egui and eframe](https://github.com/emilk/egui), starting from [eframe_template](https://github.com/emilk/eframe_template).
 - Fonts: [Krona One](https://fonts.google.com/specimen/Krona+One) by Sorkin Type and [Outfit](https://github.com/Outfitio/Outfit-Fonts) by the Outfit Project Authors, both under the [SIL Open Font License](assets/fonts/).
 - Color palette from [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-The Windows release binaries are built from this repository by [GitHub Actions](.github/workflows/release.yml) and signed only after a maintainer approves each release. Releases published before code signing was set up are not signed.
-
-Team roles:
-
-- Committers and reviewers: [Guillermo Bernal](https://github.com/guilleixy)
-- Approvers: [Guillermo Bernal](https://github.com/guilleixy)
-
-Pull requests from people outside the team are reviewed by a team member before they are merged.
-
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it: it only contacts the Deezer API when you search for an album. See the [privacy policy](PRIVACY.md).
 
 ## Privacy
 

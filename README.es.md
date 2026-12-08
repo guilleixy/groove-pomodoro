@@ -21,7 +21,7 @@
 
 ## Descarga
 
-Descarga la última versión desde [Releases](https://github.com/guilleixy/groove-pomodoro/releases). Ver también la [política de firma de código](README.md#code-signing-policy).
+Descarga la última versión desde [Releases](https://github.com/guilleixy/groove-pomodoro/releases).
 
 - **macOS** (Apple Silicon e Intel): descarga `…-macos-universal.zip`, descomprímelo y arrastra **Groove Pomodoro.app** a *Aplicaciones*.
   La app no está firmada con una cuenta de desarrollador de Apple, así que la primera vez macOS la bloquea. Permítela una vez:
@@ -77,10 +77,6 @@ Las contribuciones son bienvenidas: errores, ideas, traducciones y código. Lee 
 - Hecho con [egui y eframe](https://github.com/emilk/egui), a partir de [eframe_template](https://github.com/emilk/eframe_template).
 - Fuentes: [Krona One](https://fonts.google.com/specimen/Krona+One) de Sorkin Type y [Outfit](https://github.com/Outfitio/Outfit-Fonts) de The Outfit Project Authors, ambas con [SIL Open Font License](assets/fonts/).
 - Paleta de [Color Hunt](https://colorhunt.co/palette/fba17ef7d794ff9a00ee6200).
-
-## Política de firma de código
-
-Firma de código gratuita proporcionada por [SignPath.io](https://about.signpath.io/), certificado de [SignPath Foundation](https://signpath.org/). Los detalles (roles del equipo y proceso) están en la [sección en inglés](README.md#code-signing-policy).
 
 ## Privacidad
 
