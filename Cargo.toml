@@ -48,6 +48,8 @@ winresource = "0.1"
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11.8"
+# Plays the chimes (see src/sound.rs):
+cpal = "0.18"
 
 # Countdown in the macOS menu bar / Windows notification area (needs GTK on Linux, so not there):
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
@@ -66,7 +68,11 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4.50"
 js-sys = "0.3"
 # To access the DOM: hide the loading text, and add the <script> tags of JSONP requests.
-web-sys = { version = "0.3.70", features = ["Document", "Element", "HtmlElement", "HtmlScriptElement", "Window"] }
+web-sys = { version = "0.3.70", features = [
+    "Document", "Element", "HtmlElement", "HtmlScriptElement", "Window",
+    # The chimes (see src/sound.rs):
+    "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioScheduledSourceNode", "BaseAudioContext",
+] }
 
 [profile.release]
 opt-level = 2 # fast and small wasm

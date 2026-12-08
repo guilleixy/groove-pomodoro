@@ -346,7 +346,8 @@ impl eframe::App for GrooveApp {
             .map(|album| album.split(f64::from(self.pomodoro.settings.work_minutes.max(1)) * 60.0));
         self.pomodoro.set_album_blocks(blocks);
 
-        if self.pomodoro.tick(ctx.input(|i| i.time)).is_some() {
+        if let Some(finished) = self.pomodoro.tick(ctx.input(|i| i.time)) {
+            self.prefs.play(crate::sound::Chime::after(finished));
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                 egui::UserAttentionType::Informational,
             ));

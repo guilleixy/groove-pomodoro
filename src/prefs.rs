@@ -1,6 +1,7 @@
 //! App-wide preferences, picked in the settings screen and saved between runs.
 
 use crate::i18n::Lang;
+use crate::sound::{Chime, SoundTheme};
 use crate::theme::Theme;
 
 /// What the timer screen looks like.
@@ -58,6 +59,23 @@ pub struct Prefs {
     pub tray_timer: bool,
     /// Keep the music player in step with the timer (see `player`).
     pub player_sync: bool,
+    /// Play a chime when a phase ends (see `sound`).
+    pub sound: bool,
+    /// How loud the chime is, from 0 to 100.
+    pub volume: u8,
+    /// The instrument the chime is played on.
+    pub sound_theme: SoundTheme,
+}
+
+impl Prefs {
+    /// Play `chime` with the chosen sound and volume (nothing if the sound is off).
+    pub fn play(&self, chime: Chime) {
+        if self.sound {
+            // Squared, to follow how loudness is heard.
+            let volume = (f32::from(self.volume.min(100)) / 100.0).powi(2);
+            crate::sound::play(self.sound_theme, chime, volume);
+        }
+    }
 }
 
 impl Default for Prefs {
@@ -68,6 +86,9 @@ impl Default for Prefs {
             layout: Layout::default(),
             tray_timer: true,
             player_sync: true,
+            sound: true,
+            volume: 70,
+            sound_theme: SoundTheme::default(),
         }
     }
 }

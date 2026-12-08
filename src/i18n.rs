@@ -5,6 +5,7 @@
 
 use crate::pomodoro::Phase;
 use crate::prefs::Layout;
+use crate::sound::SoundTheme;
 use crate::theme::Theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -78,6 +79,12 @@ pub struct Texts {
     pub tray_timer: &'static str,
     pub player_sync: &'static str,
     pub player_sync_hint: &'static str,
+    pub sound: &'static str,
+    pub sound_hint: &'static str,
+    pub sound_theme: &'static str,
+    pub sound_theme_hint: &'static str,
+    /// In the order of [`SoundTheme::ALL`].
+    pub sound_themes: [&'static str; 5],
     pub no_player: &'static str,
     pub layout: &'static str,
     pub layout_vinyl: &'static str,
@@ -104,6 +111,14 @@ impl Texts {
             Layout::Mosaic => self.layout_mosaic,
             Layout::Cover => self.layout_cover,
         }
+    }
+
+    pub fn sound_theme_name(&self, theme: SoundTheme) -> &'static str {
+        let index = SoundTheme::ALL
+            .iter()
+            .position(|&t| t == theme)
+            .unwrap_or(0);
+        self.sound_themes[index]
     }
 
     pub fn theme_name(&self, theme: Theme) -> &'static str {
@@ -150,6 +165,11 @@ const ES: Texts = Texts {
     tray_timer: "En la barra",
     player_sync: "Reproductor",
     player_sync_hint: "Sincroniza el temporizador con el reproductor que esté sonando (Spotify, TIDAL, Apple Music, el navegador…): play, pausa, la canción y el punto exacto, en los dos sentidos.",
+    sound: "Sonido",
+    sound_hint: "Una campanilla al acabar cada fase. Suelta el control para oírla.",
+    sound_theme: "Tono",
+    sound_theme_hint: "El instrumento de la campanilla. Elige uno para oírlo.",
+    sound_themes: ["Campana", "Cuenco", "Marimba", "Cristal", "Retro"],
     no_player: "no suena nada",
     layout: "Diseño",
     layout_vinyl: "Vinilo",
@@ -195,6 +215,11 @@ const EN: Texts = Texts {
     tray_timer: "In the taskbar",
     player_sync: "Music player",
     player_sync_hint: "Syncs the timer with the player that's playing (Spotify, TIDAL, Apple Music, the browser…): play, pause, the song and the exact spot, both ways.",
+    sound: "Sound",
+    sound_hint: "A chime when each phase ends. Let go of the slider to hear it.",
+    sound_theme: "Tone",
+    sound_theme_hint: "The chime's instrument. Pick one to hear it.",
+    sound_themes: ["Bell", "Bowl", "Marimba", "Glass", "Retro"],
     no_player: "nothing playing",
     layout: "Layout",
     layout_vinyl: "Vinyl",

@@ -1,4 +1,4 @@
-//! The settings screen: pomodoro durations, language, layout and theme.
+//! The settings screen: pomodoro durations, sound, language, layout and theme.
 
 use egui::{Color32, Response, Sense, Stroke, Ui, vec2};
 
@@ -6,6 +6,7 @@ use crate::i18n::Lang;
 use crate::player::{self, Playing};
 use crate::pomodoro::{Pomodoro, Settings};
 use crate::prefs::{Layout, Prefs};
+use crate::sound::{Chime, SoundTheme};
 use crate::theme::{self, Palette, Theme};
 
 /// Below this width, each label goes above its controls instead of beside them.
@@ -91,6 +92,8 @@ pub fn settings_ui(
         ui.checkbox(&mut s.auto_start_next, "");
     });
 
+    sound_rows(ui, wide, prefs);
+
     if cfg!(any(target_os = "windows", target_os = "macos")) {
         row(ui, wide, t.tray_timer, None, |ui| {
             ui.checkbox(&mut prefs.tray_timer, "");
@@ -155,6 +158,35 @@ pub fn settings_ui(
     // If the current phase hasn't started yet, apply the new durations right away.
     if before != pomo.settings && fresh {
         pomo.reset();
+    }
+}
+
+/// The chime: on or off, its volume and its instrument (changing them plays it).
+fn sound_rows(ui: &mut Ui, wide: bool, prefs: &mut Prefs) {
+    let t = prefs.lang.texts();
+    row(ui, wide, t.sound, Some(t.sound_hint), |ui| {
+        ui.checkbox(&mut prefs.sound, "")
+            .on_hover_text(t.sound_hint);
+        if prefs.sound {
+            let slider = ui
+                .add(egui::Slider::new(&mut prefs.volume, 0..=100).suffix(" %"))
+                .on_hover_text(t.sound_hint);
+            if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                prefs.play(Chime::BreakTime);
+            }
+        }
+    });
+    if prefs.sound {
+        row(ui, wide, t.sound_theme, Some(t.sound_theme_hint), |ui| {
+            for theme in SoundTheme::ALL {
+                if ui
+                    .selectable_value(&mut prefs.sound_theme, theme, t.sound_theme_name(theme))
+                    .clicked()
+                {
+                    prefs.play(Chime::BreakTime);
+                }
+            }
+        });
     }
 }
 

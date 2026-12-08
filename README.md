@@ -44,7 +44,7 @@ Get the latest version from the [Releases](https://github.com/guilleixy/groove-p
 You need [Rust](https://rustup.rs/) (the version is pinned in `rust-toolchain.toml` and installed automatically).
 
 - **Windows:** the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the *Desktop development with C++* workload. Build from PowerShell or cmd: Git Bash ships a different `link.exe` that breaks the build.
-- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
+- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libasound2-dev`
 
 ```sh
 git clone https://github.com/guilleixy/groove-pomodoro.git

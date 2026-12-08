@@ -21,6 +21,7 @@
 
             # misc. libraries
             openssl
+            alsa-lib # sound
             pkg-config
 
             # GUI libs

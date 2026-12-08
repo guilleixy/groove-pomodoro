@@ -7,6 +7,7 @@ mod music;
 mod player;
 mod pomodoro;
 mod prefs;
+mod sound;
 mod theme;
 mod tray;
 mod widgets;

@@ -44,7 +44,7 @@ Descarga la última versión desde [Releases](https://github.com/guilleixy/groov
 Necesitas [Rust](https://rustup.rs/) (la versión está fijada en `rust-toolchain.toml` y se instala sola).
 
 - **Windows:** las [Build Tools de Visual Studio](https://visualstudio.microsoft.com/downloads/) con *Desarrollo para el escritorio con C++*. Compila desde PowerShell o cmd: Git Bash trae otro `link.exe` que rompe la compilación.
-- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev`
+- **Linux:** `sudo apt-get install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libasound2-dev`
 
 ```sh
 git clone https://github.com/guilleixy/groove-pomodoro.git
