@@ -280,6 +280,26 @@ pub fn back_button(ui: &egui::Ui, rect: Rect, color: Color32) -> Response {
     response
 }
 
+/// A window with a smaller one in its corner: opens the floating window.
+pub fn floating_button(ui: &egui::Ui, rect: Rect, color: Color32) -> Response {
+    let response = ui
+        .interact(rect, ui.id().with("floating"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let alpha = if response.hovered() { 1.0 } else { 0.65 };
+    let color = color.gamma_multiply(alpha);
+    let outer = Rect::from_center_size(rect.center(), vec2(16.0, 12.0));
+    let inner = Rect::from_min_max(outer.center() + vec2(1.0, 0.5), outer.max - vec2(2.0, 2.0));
+    let painter = ui.painter();
+    painter.rect_stroke(
+        outer,
+        2.0,
+        Stroke::new(1.6, color),
+        egui::StrokeKind::Inside,
+    );
+    painter.rect_filled(inner, 1.0, color);
+    response
+}
+
 /// Radius of a record's label (the album cover), as a fraction of the record's radius.
 pub const VINYL_LABEL: f32 = 0.34;
 

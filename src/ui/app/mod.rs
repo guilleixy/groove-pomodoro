@@ -2,6 +2,7 @@
 
 mod album_page;
 mod colors;
+mod floating;
 mod header;
 mod player_sync;
 mod records;
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use crate::domain::pomodoro::{Phase, Pomodoro};
 use crate::domain::record::Album;
+use crate::platform::overlay::Overlay;
 use crate::platform::tray::{Tray, TrayView};
 use crate::services::task::Pending;
 use crate::ui::prefs::Prefs;
@@ -48,6 +50,8 @@ pub struct GrooveApp {
     colors: colors::Colors,
     #[serde(skip)]
     tray: Tray,
+    #[serde(skip)]
+    overlay: Overlay,
     /// Current rotation of the background record, in radians.
     #[serde(skip)]
     disc_angle: f32,
@@ -93,6 +97,17 @@ impl GrooveApp {
         self.album
             .as_ref()?
             .track_at(self.pomodoro.album_position()?)
+    }
+
+    /// Moves the timer on to `now` (egui's clock). Plays the chime and returns `true` when a
+    /// phase ends.
+    fn tick_timer(&mut self, now: f64) -> bool {
+        let Some(finished) = self.pomodoro.tick(now) else {
+            return false;
+        };
+        self.prefs
+            .play(crate::platform::sound::Chime::after(finished));
+        true
     }
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
@@ -141,6 +156,12 @@ impl eframe::App for GrooveApp {
         [0.0; 4]
     }
 
+    /// Lets the floating window reach the app (see `GrooveApp::attach`).
+    #[cfg(target_arch = "wasm32")]
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(&mut *self)
+    }
+
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, self);
     }
@@ -155,9 +176,7 @@ impl eframe::App for GrooveApp {
             .map(|album| album.split(f64::from(self.pomodoro.settings.work_minutes.max(1)) * 60.0));
         self.pomodoro.set_album_blocks(blocks);
 
-        if let Some(finished) = self.pomodoro.tick(ctx.input(|i| i.time)) {
-            self.prefs
-                .play(crate::platform::sound::Chime::after(finished));
+        if self.tick_timer(ctx.input(|i| i.time)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                 egui::UserAttentionType::Informational,
             ));
@@ -187,6 +206,7 @@ impl eframe::App for GrooveApp {
         }
         self.update_window_title(ctx);
         self.update_tray(ctx);
+        self.update_floating();
 
         let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         if !cfg!(target_arch = "wasm32") && !maximized {

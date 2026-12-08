@@ -117,14 +117,15 @@ impl GrooveApp {
         if let Some(backdrop) = self.prefs.layout.backdrop() {
             self.paint_backdrop(ui, p, backdrop);
         }
-        match Self::header(
-            ui,
-            self.prefs.lang.texts().phase(self.pomodoro.phase()),
-            p,
-            &[Icon::Glyph("⚙"), Icon::Glyph("♫")],
-        ) {
+        let t = self.prefs.lang.texts();
+        let mut buttons = vec![Icon::Glyph("⚙"), Icon::Glyph("♫")];
+        if self.can_float() {
+            buttons.push(Icon::Floating(t.floating_window));
+        }
+        match Self::header(ui, t.phase(self.pomodoro.phase()), p, &buttons) {
             Some(0) => self.open(Page::Settings),
             Some(1) => self.open(Page::Album),
+            Some(2) => self.open_floating(ui.ctx()),
             _ => {}
         }
 

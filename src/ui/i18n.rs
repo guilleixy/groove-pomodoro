@@ -72,6 +72,7 @@ pub struct Texts {
     // Timer screen
     pub restart: &'static str,
     pub skip_phase: &'static str,
+    pub floating_window: &'static str,
     pub pick_album: &'static str,
     pub album_over: &'static str,
     pub breathe: &'static str,
@@ -189,6 +190,7 @@ const ES: Texts = Texts {
 
     restart: "reiniciar",
     skip_phase: "saltar fase",
+    floating_window: "Ventana flotante",
     pick_album: "+ elige un álbum o una playlist",
     album_over: "fin del álbum",
     breathe: "respira",
@@ -259,6 +261,7 @@ const EN: Texts = Texts {
 
     restart: "restart",
     skip_phase: "skip phase",
+    floating_window: "Floating window",
     pick_album: "+ pick an album or a playlist",
     album_over: "album finished",
     breathe: "breathe",
@@ -329,6 +332,7 @@ const FR: Texts = Texts {
 
     restart: "recommencer",
     skip_phase: "passer la phase",
+    floating_window: "Fenêtre flottante",
     pick_album: "+ choisis un album ou une playlist",
     album_over: "album terminé",
     breathe: "respire",
@@ -406,6 +410,7 @@ const DE: Texts = Texts {
 
     restart: "neu starten",
     skip_phase: "Phase überspringen",
+    floating_window: "Schwebendes Fenster",
     pick_album: "+ wähle ein Album oder eine Playlist",
     album_over: "Album zu Ende",
     breathe: "atme",
@@ -483,6 +488,7 @@ const IT: Texts = Texts {
 
     restart: "ricomincia",
     skip_phase: "salta fase",
+    floating_window: "Finestra fluttuante",
     pick_album: "+ scegli un album o una playlist",
     album_over: "album finito",
     breathe: "respira",
@@ -566,6 +572,7 @@ const PT: Texts = Texts {
 
     restart: "reiniciar",
     skip_phase: "saltar fase",
+    floating_window: "Janela flutuante",
     pick_album: "+ escolhe um álbum ou uma playlist",
     album_over: "fim do álbum",
     breathe: "respira",

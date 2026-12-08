@@ -45,13 +45,15 @@ fn main() {
             .dyn_into::<web_sys::HtmlCanvasElement>()
             .expect("the_canvas_id was not a HtmlCanvasElement");
 
-        let start_result = eframe::WebRunner::new()
+        let runner = eframe::WebRunner::new();
+        let start_result = runner
             .start(
                 canvas,
                 web_options,
                 Box::new(|cc| Ok(Box::new(groove_pomodoro::GrooveApp::new(cc)))),
             )
             .await;
+        groove_pomodoro::GrooveApp::attach(&runner);
 
         if let Some(loading_text) = document.get_element_by_id("loading_text") {
             match start_result {

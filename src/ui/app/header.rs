@@ -12,6 +12,8 @@ const RESIZE_EDGE: f32 = 6.0;
 pub(super) enum Icon {
     Glyph(&'static str),
     Back,
+    /// Opens the floating window; shows the text on hover.
+    Floating(&'static str),
 }
 
 impl GrooveApp {
@@ -83,6 +85,9 @@ impl GrooveApp {
             let response = match icon {
                 Icon::Glyph(glyph) => groove::ghost_button(ui, rect, glyph, 18.0, p.ink),
                 Icon::Back => groove::back_button(ui, rect, p.ink),
+                Icon::Floating(hint) => {
+                    groove::floating_button(ui, rect, p.ink).on_hover_text(*hint)
+                }
             };
             if response.clicked() {
                 clicked = Some(i);
