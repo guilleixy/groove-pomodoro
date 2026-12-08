@@ -1634,6 +1634,7 @@ dependencies = [
  "image",
  "js-sys",
  "log",
+ "ron",
  "serde",
  "serde_json",
  "sys-locale",

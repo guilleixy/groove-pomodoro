@@ -37,6 +37,10 @@ sys-locale = "0.3"
 # You only need serde if you want app persistence:
 serde = { version = "1.0.219", features = ["derive"] }
 
+# Tests that the saved app state (RON, written by eframe) loads again:
+[dev-dependencies]
+ron = "0.10"
+
 # Icon and version information of the Windows .exe (see build.rs):
 [build-dependencies]
 winresource = "0.1"

@@ -12,12 +12,24 @@ const API: &str = "https://api.deezer.com";
 
 /// Deezer sometimes sends `null` instead of a value (e.g. albums without a cover):
 /// read it as the default (empty string, 0).
+///
+/// A plain value must keep working too: the saved app state (RON) stores these fields as
+/// plain values, and RON doesn't read a plain value as an `Option`.
 fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Default + Deserialize<'de>,
 {
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ValueOrNull<T> {
+        Value(T),
+        Null(Option<T>),
+    }
+    Ok(match ValueOrNull::<T>::deserialize(deserializer)? {
+        ValueOrNull::Value(value) => value,
+        ValueOrNull::Null(value) => value.unwrap_or_default(),
+    })
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
@@ -370,6 +382,17 @@ mod tests {
             Some("Quota limit exceeded"),
             "API error"
         );
+    }
+
+    #[test]
+    fn saved_albums_load_again() {
+        // The app state is saved as RON: an album must survive a save and load.
+        let saved = ron::to_string(&album()).expect("serializes");
+        let loaded: Album = ron::from_str(&saved).expect("loads the saved album");
+        assert_eq!(loaded.info.title, "Test", "title");
+        assert_eq!(loaded.info.artist.name, "Someone", "artist");
+        assert_eq!(loaded.tracks.len(), 3, "tracks");
+        assert_eq!(loaded.tracks[1].duration, 200, "durations");
     }
 
     #[test]
