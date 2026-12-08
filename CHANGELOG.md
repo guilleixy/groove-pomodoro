@@ -6,6 +6,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Added
 
 - A chime when each phase ends: a bright one when focus is over and a calm one when the break is. Five sounds to pick from in Settings → Tone (Bell, Bowl, Marimba, Glass and Retro); picking one plays it. The chimes are synthesized by the app, so no audio files are bundled. They can be turned off, and their volume set, in Settings → Sound. Building on Linux now needs `libasound2-dev`.
@@ -82,7 +84,8 @@ First public version.
 - App icon.
 - Release builds for Windows, Linux and a universal macOS app (Apple Silicon and Intel).
 
-[Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/guilleixy/groove-pomodoro/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/guilleixy/groove-pomodoro/compare/v0.1.0...v0.2.0
