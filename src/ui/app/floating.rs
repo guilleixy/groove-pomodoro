@@ -1,5 +1,6 @@
-//! The floating window, in the browser: the countdown on top of other tabs and windows, which
-//! also keeps the timer going while the app's tab is hidden (see `platform::overlay`).
+//! The floating window, in the browser: the countdown on top of other tabs and windows (see
+//! `platform::overlay`). And the tab's own timer, which keeps the countdown in its title going
+//! while the tab is hidden.
 
 use super::GrooveApp;
 use crate::platform::overlay::{Overlay, OverlayView};
@@ -25,10 +26,33 @@ fn with_app(f: impl FnOnce(&mut GrooveApp)) {
 fn with_app(_f: impl FnOnce(&mut GrooveApp)) {}
 
 impl GrooveApp {
-    /// Lets the floating window reach the app. Call it once the app runs.
+    /// Lets the floating window reach the app, and keeps the tab's title counting down. Call
+    /// it once the app runs.
     #[cfg(target_arch = "wasm32")]
     pub fn attach(runner: &eframe::WebRunner) {
+        use wasm_bindgen::JsCast as _;
+
         RUNNER.set(Some(runner.clone()));
+
+        // A hidden tab stops drawing, so this ticks the app instead: the title shows the
+        // time left from other tabs, and the phase ends (with its chime) on time.
+        let tick = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(|| {
+            with_app(|app| {
+                app.tick_timer(eframe::web::now_sec());
+                app.title_changed();
+                app.update_floating();
+            });
+        });
+        if let Some(window) = web_sys::window() {
+            window
+                .set_interval_with_callback_and_timeout_and_arguments_0(
+                    tick.as_ref().unchecked_ref(),
+                    1000,
+                )
+                .ok();
+        }
+        // Runs as long as the page.
+        tick.forget();
     }
 
     /// Whether the header offers the floating window.

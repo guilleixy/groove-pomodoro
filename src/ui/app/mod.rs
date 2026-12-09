@@ -111,14 +111,27 @@ impl GrooveApp {
     }
 
     fn update_window_title(&mut self, ctx: &egui::Context) {
+        if let Some(title) = self.title_changed() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        }
+    }
+
+    /// The countdown and the song, for the window's title, if they changed since last time.
+    /// In the browser it also goes in the tab's title, which egui leaves alone.
+    fn title_changed(&mut self) -> Option<String> {
         let mut title = self.pomodoro.remaining_text();
         if let (Some((i, _)), Some(album)) = (self.current_track(), &self.album) {
             title = format!("{title} · {}", album.tracks[i].title);
         }
-        if title != self.window_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.window_title = title;
+        if title == self.window_title {
+            return None;
         }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(document) = web_sys::window().and_then(|w| w.document()) {
+            document.set_title(&title);
+        }
+        self.window_title.clone_from(&title);
+        Some(title)
     }
 
     /// Mirror the countdown in the menu bar / notification area.

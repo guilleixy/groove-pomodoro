@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - Floating window, in the browser (Chrome and Edge): the button next to the settings in the timer opens a small window that stays on top of other tabs and windows, with the time left, the phase, the song and a play / pause button. While it's open the timer keeps going and the chime plays on time even with the app's tab in the background.
+- In the browser, the tab's title counts down the time left (and shows the song), also while you're in another tab; the chime now plays on time with the tab in the background.
 
 ## [0.5.0] - 2026-12-08
 
