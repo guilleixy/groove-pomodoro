@@ -173,14 +173,23 @@ mod web {
                 let window = request_window(&api).await;
                 let mut state = state.borrow_mut();
                 state.opening = false;
-                match window
-                    .and_then(|window| build(&window, on_tick, on_toggle).map(|c| (window, c)))
-                {
-                    Ok((window, callbacks)) => {
+                let window = match window {
+                    Ok(window) => window,
+                    Err(err) => {
+                        log::warn!("Couldn't open the floating window: {err:?}");
+                        return;
+                    }
+                };
+                match build(&window, on_tick, on_toggle) {
+                    Ok(callbacks) => {
                         state.window = Some(window);
                         state.callbacks = callbacks;
                     }
-                    Err(err) => log::warn!("Couldn't open the floating window: {err:?}"),
+                    Err(err) => {
+                        log::warn!("Couldn't fill the floating window: {err:?}");
+                        // Not left open and empty.
+                        window.close().ok();
+                    }
                 }
             });
         }
@@ -230,9 +239,11 @@ mod web {
         let request: js_sys::Function =
             js_sys::Reflect::get(api, &"requestWindow".into())?.dyn_into()?;
         let promise: js_sys::Promise = request.call1(api, &options)?.dyn_into()?;
-        wasm_bindgen_futures::JsFuture::from(promise)
+        // Not `dyn_into`: the window comes from another page, so it isn't an `instanceof`
+        // this page's `Window`, and the check would always fail.
+        Ok(wasm_bindgen_futures::JsFuture::from(promise)
             .await?
-            .dyn_into()
+            .unchecked_into())
     }
 
     /// Fills the new window and starts its timer.

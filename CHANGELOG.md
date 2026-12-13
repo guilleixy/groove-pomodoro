@@ -6,6 +6,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- The floating window, in the browser, opened empty.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added
